@@ -56,7 +56,41 @@ const builderEntry = {
   rights: "代码许可与图片素材权利边界以源仓库 LICENSE 和 NOTICE 为准。"
 };
 
-const catalog = [...heigeThemes.map(heigeEntry), builderEntry];
+const communityRepositories = [
+  ["Fei-Away/Codex-Dream-Skin", "Codex Dream Skin", "社区主题项目，提供 Codex 桌面端视觉主题与使用说明。", "主题项目"],
+  ["xnydl/codex-dream-skin", "Codex Dream Skin 社区版", "面向 Codex 桌面端的主题资源与安装方案。", "主题项目"],
+  ["aiwenjie777/codex-skin-skill", "Codex Skin Skill", "使用自动化工作流生成和维护 Codex 皮肤的项目。", "生成工具"],
+  ["Finderchangchang/codex-autoskin", "Codex AutoSkin", "自动化安装与切换 Codex 皮肤的社区工具。", "管理工具"],
+  ["ZhjGo/codex-skin-manager", "Codex Skin Manager", "用于整理、安装和切换 Codex 皮肤的管理器。", "管理工具"],
+  ["aithink001/Codex-Dream-Skin-Themes", "Dream Skin Themes", "Codex Dream Skin 的社区主题集合。", "主题集合"],
+  ["fantuan-lab/codex-skin-market", "Codex Skin Market", "面向 Codex 皮肤发现与分发的社区市场项目。", "主题市场"],
+  ["ismoshushi/codex-skinkit", "Codex SkinKit", "用于制作 Codex 皮肤包的工具与规范。", "制作工具"],
+  ["Wangnov/awesome-codex-skins", "Awesome Codex Skins", "社区维护的 Codex 皮肤与相关工具索引。", "资源索引"],
+  ["qwertysc/Codex-Skin-Workshop", "Codex Skin Workshop", "可视化制作和调试 Codex 皮肤的社区工作台。", "制作工具"]
+];
+
+function communityEntry([repository, name, description, category]) {
+  const repositoryUrl = `https://github.com/${repository}`;
+  return {
+    id: `catalog-community-${repository.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`,
+    name,
+    description,
+    provider: repository.split("/")[0],
+    providerKey: "community",
+    format: category,
+    runtime: "请查看项目说明",
+    platforms: ["以源仓库说明为准"],
+    previewUrl: `https://opengraph.githubassets.com/1/${repository}`,
+    repositoryUrl,
+    sourceUrl: repositoryUrl,
+    downloadUrl: `${repositoryUrl}/archive/HEAD.zip`,
+    features: [category, "GitHub 源地址", "独立下载与许可说明"],
+    compatibility: "此条目仅提供项目发现和外部跳转，不会内置或自动执行第三方内容。下载后请依据项目详情确认 Windows 与当前 Codex 版本兼容性。",
+    rights: "代码许可和图片、角色、品牌素材权利边界以对应 GitHub 仓库的 LICENSE、NOTICE 与作者说明为准。"
+  };
+}
+
+const catalog = [...heigeThemes.map(heigeEntry), builderEntry, ...communityRepositories.map(communityEntry)];
 
 export function catalogEntries() {
   return catalog.map((entry) => ({ ...entry, features: [...entry.features], platforms: [...entry.platforms] }));

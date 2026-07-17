@@ -20,6 +20,7 @@ import { WindowsSkinLibrary } from "../src/windows/library.mjs";
 import { WindowsSkinRuntime } from "../src/windows/runtime.mjs";
 import { catalogEntries } from "../src/windows/catalog.mjs";
 import { PetdexService } from "../src/windows/petdex.mjs";
+import { TerminalThemeService } from "../src/windows/terminal-themes.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const desktopRoot = join(here, "..", "desktop");
@@ -43,6 +44,7 @@ let quitting = false;
 let library;
 let runtime;
 let petdex;
+let terminalThemes;
 const selectedImages = new Map();
 
 function assertRenderer(event) {
@@ -61,6 +63,7 @@ async function imageSelection(path) {
   const mime = mimeFor(path);
   if (!mime.startsWith("image/")) throw new Error("请选择 PNG、JPEG、WebP 或 GIF 图片");
   const token = randomUUID();
+  if (selectedImages.size >= 24) selectedImages.delete(selectedImages.keys().next().value);
   selectedImages.set(token, path);
   return {
     token,
@@ -91,12 +94,12 @@ function registerIpc() {
     assertRenderer(event);
     return snapshot();
   });
-  ipcMain.handle("studio:choose-image", async (event) => {
+  ipcMain.handle("studio:choose-image", async (event, kind = "animated") => {
     assertRenderer(event);
     const result = await dialog.showOpenDialog(mainWindow, {
-      title: "选择皮肤主视觉",
+      title: kind === "fallback" ? "选择静态回退图" : "选择动态主视觉",
       properties: ["openFile"],
-      filters: [{ name: "图片", extensions: ["png", "jpg", "jpeg", "webp", "gif"] }]
+      filters: [{ name: "图片", extensions: kind === "fallback" ? ["png", "jpg", "jpeg", "webp"] : ["png", "jpg", "jpeg", "webp", "gif"] }]
     });
     if (result.canceled || !result.filePaths[0]) return null;
     return imageSelection(result.filePaths[0]);
@@ -104,16 +107,18 @@ function registerIpc() {
   ipcMain.handle("studio:save-skin", async (event, payload) => {
     assertRenderer(event);
     if (!payload || typeof payload !== "object" || Array.isArray(payload)) throw new Error("皮肤配置无效");
-    const imagePath = selectedImages.get(payload.imageToken);
+    const imagePath = selectedImages.get(payload.animatedHeroToken ?? payload.imageToken);
     if (!imagePath) throw new Error("请重新选择主视觉图片");
-    const skin = await library.saveDesign(payload, imagePath);
+    const fallbackPath = selectedImages.get(payload.fallbackToken) ?? imagePath;
+    const skin = await library.saveDesign(payload, imagePath, fallbackPath);
     return { skin, state: await snapshot() };
   });
   ipcMain.handle("studio:edit-skin", async (event, id) => {
     assertRenderer(event);
     const editor = await library.editorData(id);
     const image = await imageSelection(editor.imagePath);
-    return { manifest: editor.manifest, image };
+    const fallback = editor.fallbackPath ? await imageSelection(editor.fallbackPath) : image;
+    return { manifest: editor.manifest, image, fallback };
   });
   ipcMain.handle("studio:import-skins", async (event) => {
     assertRenderer(event);
@@ -186,6 +191,18 @@ function registerIpc() {
     await shell.openExternal(url.href);
     return true;
   });
+  ipcMain.handle("studio:get-terminal-themes", async (event) => {
+    assertRenderer(event);
+    return terminalThemes.list();
+  });
+  ipcMain.handle("studio:install-terminal-theme", async (event, id) => {
+    assertRenderer(event);
+    return terminalThemes.install(id);
+  });
+  ipcMain.handle("studio:open-terminal-settings", async (event) => {
+    assertRenderer(event);
+    return terminalThemes.openSettings();
+  });
 }
 
 function createWindow() {
@@ -248,6 +265,7 @@ else {
     await library.initialize();
     petdex = new PetdexService();
     await petdex.initialize();
+    terminalThemes = new TerminalThemeService({ shell });
     runtime = new WindowsSkinRuntime({
       statePath: join(userData, "runtime-state.json"),
       loadSkin: (id) => library.load(id)

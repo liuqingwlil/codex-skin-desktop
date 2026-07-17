@@ -8,10 +8,17 @@ import { sourceMetadata } from "./catalog.mjs";
 const HUB_MANIFEST = "hub.skin.json";
 const ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const IMAGE_EXTENSIONS = new Set([".png", ".jpg", ".jpeg", ".webp", ".gif"]);
+const STATIC_IMAGE_EXTENSIONS = new Set([".png", ".jpg", ".jpeg", ".webp"]);
 
 function text(value, label, max = 100) {
   if (typeof value !== "string" || !value.trim()) throw new Error(`${label} must be a non-empty string`);
   return value.trim().slice(0, max);
+}
+
+function numberStage(value, fallback, min, max) {
+  const result = value ?? fallback;
+  if (!Number.isFinite(result) || result < min || result > max) throw new Error(`stage value must be between ${min} and ${max}`);
+  return Math.round(result);
 }
 
 function skinId(value) {
@@ -118,9 +125,13 @@ export class WindowsSkinLibrary {
     const root = this.destination(id);
     const manifest = await readJson(join(root, HUB_MANIFEST));
     if (manifest.schemaVersion !== 2 || manifest.id !== id) throw new Error("unsupported or mismatched skin manifest");
-    if (!["windows-css-v1", "builder-package-v1"].includes(manifest.runtime)) throw new Error("unsupported skin runtime");
+    if (!["windows-css-v1", "windows-stage-v1", "builder-package-v1"].includes(manifest.runtime)) throw new Error("unsupported skin runtime");
     await asset(root, manifest.preview, "preview");
     if (manifest.runtime === "windows-css-v1") await asset(root, manifest.hero, "hero");
+    if (manifest.runtime === "windows-stage-v1") {
+      await asset(root, manifest.assets?.animatedHero, "animated hero");
+      await asset(root, manifest.assets?.fallback, "static fallback");
+    }
     return { root, manifest };
   }
 
@@ -131,32 +142,49 @@ export class WindowsSkinLibrary {
 
   async editorData(id) {
     const skin = await this.load(id);
-    if (skin.manifest.runtime !== "windows-css-v1") throw new Error("Builder packages cannot be edited in the visual designer");
+    if (!["windows-css-v1", "windows-stage-v1"].includes(skin.manifest.runtime)) throw new Error("This skin runtime cannot be edited in the visual designer");
     return {
       manifest: skin.manifest,
-      imagePath: await asset(skin.root, skin.manifest.hero, "hero")
+      imagePath: await asset(skin.root, skin.manifest.runtime === "windows-stage-v1" ? skin.manifest.assets.animatedHero : skin.manifest.hero, "hero"),
+      fallbackPath: skin.manifest.runtime === "windows-stage-v1"
+        ? await asset(skin.root, skin.manifest.assets.fallback, "static fallback")
+        : null
     };
   }
 
-  async saveDesign(input, imagePath) {
+  async saveDesign(input, imagePath, fallbackPath = imagePath) {
     const id = skinId(input.id);
-    const imageInfo = await stat(imagePath);
+    const [imageInfo, fallbackInfo] = await Promise.all([stat(imagePath), stat(fallbackPath)]);
     const extension = extname(imagePath).toLowerCase();
+    const fallbackExtension = extname(fallbackPath).toLowerCase();
     if (!imageInfo.isFile() || !IMAGE_EXTENSIONS.has(extension)) throw new Error("hero must be PNG, JPEG, WebP, or GIF");
+    if (!fallbackInfo.isFile() || !STATIC_IMAGE_EXTENSIONS.has(fallbackExtension)) throw new Error("static fallback must be PNG, JPEG, or WebP");
     const name = text(input.name, "skin name");
     const design = normalizeDesign(input);
     const destination = this.destination(id);
     const temporary = `${destination}.tmp-${randomUUID()}`;
     const hero = `hero${extension}`;
+    const fallback = `fallback${fallbackExtension}`;
+    const stage = input.stage && typeof input.stage === "object" ? input.stage : {};
     const manifest = {
       schemaVersion: 2,
       id,
       name,
       description: typeof input.description === "string" ? input.description.trim().slice(0, 240) : "",
-      runtime: "windows-css-v1",
+      runtime: "windows-stage-v1",
       origin: "studio",
-      hero,
-      preview: hero,
+      preview: `assets/${fallback}`,
+      assets: { animatedHero: `assets/${hero}`, fallback: `assets/${fallback}` },
+      stage: {
+        brand: text(stage.brand ?? name, "stage brand", 80),
+        tagline: typeof stage.tagline === "string" ? stage.tagline.trim().slice(0, 160) : "",
+        ribbon: typeof stage.ribbon === "string" ? stage.ribbon.trim().slice(0, 60) : "",
+        height: numberStage(stage.height, 250, 140, 420),
+        artPosition: ["left", "center", "right"].includes(stage.artPosition) ? stage.artPosition : "right",
+        artScale: numberStage(stage.artScale, 100, 55, 150),
+        particles: ["none", "sparkles", "confetti"].includes(stage.particles) ? stage.particles : "sparkles",
+        showBadge: stage.showBadge !== false
+      },
       colors: {
         accent: design.accent,
         secondary: design.secondary,
@@ -176,7 +204,9 @@ export class WindowsSkinLibrary {
     await rm(temporary, { recursive: true, force: true });
     await mkdir(temporary, { recursive: true });
     try {
-      await cp(imagePath, join(temporary, hero));
+      await mkdir(join(temporary, "assets"), { recursive: true });
+      await cp(imagePath, join(temporary, "assets", hero));
+      await cp(fallbackPath, join(temporary, "assets", fallback));
       await writeFile(join(temporary, HUB_MANIFEST), `${JSON.stringify(manifest, null, 2)}\n`, "utf8");
       await rm(destination, { recursive: true, force: true });
       await rename(temporary, destination);

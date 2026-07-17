@@ -56,6 +56,84 @@ function nativeExpression(manifest, css) {
   })()`;
 }
 
+function stageExpression(manifest, css, animatedHero, fallback) {
+  const stage = manifest.stage ?? {};
+  const config = {
+    id: manifest.id,
+    brand: stage.brand ?? manifest.name,
+    tagline: stage.tagline ?? "",
+    ribbon: stage.ribbon ?? "",
+    height: stage.height ?? 250,
+    artPosition: stage.artPosition ?? "right",
+    artScale: stage.artScale ?? 100,
+    particles: stage.particles ?? "sparkles",
+    showBadge: stage.showBadge !== false,
+    accent: manifest.colors?.accent ?? "#24C9D7",
+    secondary: manifest.colors?.secondary ?? "#EF8FD3"
+  };
+  const stageCss = `
+#codex-windows-skin-stage {
+  --stage-accent: ${config.accent};
+  --stage-secondary: ${config.secondary};
+  position: fixed; top: 58px; right: 28px; z-index: 8;
+  width: min(720px, calc(100vw - 330px)); height: ${config.height}px;
+  overflow: hidden; pointer-events: none; border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--stage-accent) 42%, transparent);
+  background: color-mix(in srgb, white 74%, transparent);
+  box-shadow: 0 18px 48px color-mix(in srgb, var(--stage-accent) 18%, transparent);
+  backdrop-filter: blur(18px) saturate(1.08);
+}
+#codex-windows-skin-stage .stage-copy { position: absolute; z-index: 3; left: 32px; top: 34px; width: min(45%, 330px); }
+#codex-windows-skin-stage .stage-brand { display: block; color: var(--skin-text); font: 750 28px/1.08 system-ui; }
+#codex-windows-skin-stage .stage-tagline { margin-top: 12px; color: color-mix(in srgb, var(--skin-text) 76%, transparent); font: 500 13px/1.55 system-ui; }
+#codex-windows-skin-stage .stage-ribbon { display: inline-flex; margin-top: 17px; padding: 6px 10px; color: white; background: var(--stage-accent); border-radius: 5px; font: 700 10px/1 system-ui; }
+#codex-windows-skin-stage .stage-art { position: absolute; z-index: 2; top: 0; bottom: 0; ${config.artPosition === "left" ? "left: 0" : config.artPosition === "center" ? "left: 50%; transform: translateX(-50%)" : "right: 0"}; width: 58%; height: 100%; object-fit: contain; object-position: ${config.artPosition} center; scale: ${config.artScale / 100}; transform-origin: ${config.artPosition} center; }
+#codex-windows-skin-stage .stage-badge { position: absolute; z-index: 4; right: 14px; top: 14px; padding: 5px 8px; color: var(--skin-text); background: rgba(255,255,255,.84); border-radius: 4px; font: 700 9px/1 system-ui; }
+#codex-windows-skin-stage .stage-particle { position: absolute; z-index: 1; width: 7px; height: 7px; border-radius: ${config.particles === "confetti" ? "1px" : "50%"}; background: var(--stage-secondary); opacity: .72; animation: codex-stage-float 4.4s ease-in-out infinite alternate; }
+#codex-windows-skin-stage .stage-particle:nth-child(2n) { background: var(--stage-accent); animation-delay: -1.5s; }
+@keyframes codex-stage-float { to { translate: 8px -16px; rotate: 80deg; opacity: .28; } }
+@media (max-width: 1100px), (max-height: 700px) { #codex-windows-skin-stage { display: none !important; } }
+@media (prefers-reduced-motion: reduce) { #codex-windows-skin-stage .stage-particle { animation: none; } }
+@media (forced-colors: active) { #codex-windows-skin-stage { display: none !important; } }
+`;
+  return `(() => {
+    ${cleanupPrelude()}
+    const config = ${JSON.stringify(config)};
+    const skinId = config.id;
+    const styleId = "codex-windows-skin-studio-style";
+    const stageId = "codex-windows-skin-stage";
+    const ensure = () => {
+      let style = document.getElementById(styleId);
+      if (!style) { style = document.createElement("style"); style.id = styleId; (document.head || document.documentElement).appendChild(style); }
+      style.textContent = ${JSON.stringify(css + stageCss)};
+      if (!document.getElementById(stageId)) {
+        const stage = document.createElement("section"); stage.id = stageId; stage.setAttribute("aria-hidden", "true");
+        const copy = document.createElement("div"); copy.className = "stage-copy";
+        const brand = document.createElement("strong"); brand.className = "stage-brand"; brand.textContent = config.brand; copy.appendChild(brand);
+        if (config.tagline) { const tagline = document.createElement("p"); tagline.className = "stage-tagline"; tagline.textContent = config.tagline; copy.appendChild(tagline); }
+        if (config.ribbon) { const ribbon = document.createElement("span"); ribbon.className = "stage-ribbon"; ribbon.textContent = config.ribbon; copy.appendChild(ribbon); }
+        stage.appendChild(copy);
+        const art = document.createElement("img"); art.className = "stage-art"; art.alt = "";
+        art.src = matchMedia("(prefers-reduced-motion: reduce)").matches ? ${JSON.stringify(fallback)} : ${JSON.stringify(animatedHero)};
+        stage.appendChild(art);
+        if (config.showBadge) { const badge = document.createElement("span"); badge.className = "stage-badge"; badge.textContent = "CODEX SKIN"; stage.appendChild(badge); }
+        if (config.particles !== "none") for (let i = 0; i < 12; i += 1) { const dot = document.createElement("i"); dot.className = "stage-particle"; dot.style.left = (6 + ((i * 37) % 88)) + "%"; dot.style.top = (10 + ((i * 23) % 76)) + "%"; stage.appendChild(dot); }
+        (document.body || document.documentElement).appendChild(stage);
+      }
+      const stage = document.getElementById(stageId);
+      const home = document.querySelector('[role="main"] [data-testid="home-icon"], main.main-surface [data-testid="home-icon"]');
+      if (stage) stage.hidden = !home;
+      document.documentElement.dataset.codexWindowsSkin = skinId;
+    };
+    const observer = new MutationObserver(() => { if (!document.getElementById(styleId) || !document.getElementById(stageId)) ensure(); });
+    observer.observe(document.documentElement, { childList: true, subtree: true });
+    const cleanup = () => { observer.disconnect(); document.getElementById(styleId)?.remove(); document.getElementById(stageId)?.remove(); delete document.documentElement.dataset.codexWindowsSkin; delete window.__CODEX_WINDOWS_SKIN_STUDIO__; return true; };
+    window.__CODEX_WINDOWS_SKIN_STUDIO__ = { skinId, cleanup, kind: "stage" };
+    ensure();
+    return { installed: true, skinId, kind: "stage" };
+  })()`;
+}
+
 async function builderFiles(root, manifest) {
   const assetsRoot = join(root, manifest.builder.assetsRoot ?? "assets");
   const entries = await readdir(assetsRoot, { withFileTypes: true });
@@ -127,6 +205,14 @@ export async function buildSkinExpression(root, manifest) {
     const hero = await dataUrl(join(root, manifest.hero));
     return nativeExpression(manifest, buildWindowsSkinCss({ manifest, heroDataUrl: hero }));
   }
+  if (manifest.runtime === "windows-stage-v1") {
+    const [animatedHero, fallback] = await Promise.all([
+      dataUrl(join(root, manifest.assets.animatedHero)),
+      dataUrl(join(root, manifest.assets.fallback))
+    ]);
+    const css = buildWindowsSkinCss({ manifest, heroDataUrl: fallback });
+    return stageExpression(manifest, css, animatedHero, fallback);
+  }
   if (manifest.runtime === "builder-package-v1") return builderExpression(root, manifest);
   throw new Error(`unsupported Windows skin runtime: ${manifest.runtime}`);
 }
@@ -135,6 +221,7 @@ export const CLEANUP_EXPRESSION = `(() => {
   const state = window.__CODEX_WINDOWS_SKIN_STUDIO__;
   if (state?.cleanup) state.cleanup();
   document.getElementById("codex-windows-skin-studio-style")?.remove();
+  document.getElementById("codex-windows-skin-stage")?.remove();
   delete document.documentElement.dataset.codexWindowsSkin;
   return { removed: Boolean(state) };
 })()`;

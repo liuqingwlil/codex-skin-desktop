@@ -1,6 +1,6 @@
 {
   "name": "codex-skin-hub",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "Windows Codex skin and Petdex desktop studio with one-click switching.",
   "author": "liuqingwlil",
   "private": true,
@@ -13,9 +13,12 @@
     "start": "electron .",
     "dev": "electron .",
     "serve": "node src/cli.mjs serve --open",
-    "check": "node --check src/cli.mjs && node --check src/server.mjs && node --check electron/main.mjs && node --check desktop/app.js && node --check src/windows/runtime.mjs && node --check src/windows/petdex.mjs",
+    "check": "node --check src/cli.mjs && node --check src/server.mjs && node --check electron/main.mjs && node --check desktop/app.js && node --check src/windows/runtime.mjs && node --check src/windows/petdex.mjs && node --check src/windows/library.mjs && node --check src/windows/payload.mjs && node --check src/windows/catalog.mjs && node --check src/windows/terminal-themes.mjs",
     "icon:build": "node scripts/build-icon.cjs",
-    "build:win": "electron-builder --win portable"
+    "build:win": "npm run build:win:x64 && npm run build:win:arm64",
+    "build:win:x64": "electron-builder --win nsis --x64",
+    "build:win:arm64": "electron-builder --win nsis --arm64",
+    "build:win:portable": "electron-builder --win portable --x64"
   },
   "engines": {
     "node": ">=20"
@@ -28,7 +31,7 @@
   "build": {
     "appId": "com.heige.codex-skin-studio",
     "productName": "Codex Skin Studio",
-    "artifactName": "Codex-Skin-Studio-${version}.${ext}",
+    "artifactName": "Codex-Skin-Studio-${version}-${arch}-Setup.${ext}",
     "asar": true,
     "directories": {
       "output": "release"
@@ -41,10 +44,19 @@
       "package.json"
     ],
     "win": {
-      "icon": "desktop/assets/app-icon.png",
-      "target": [
-        "portable"
-      ]
+      "icon": "desktop/assets/app-icon.ico",
+      "target": ["nsis"],
+      "signExecutable": false
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": "always",
+      "createStartMenuShortcut": true,
+      "shortcutName": "Codex Skin Studio",
+      "deleteAppDataOnUninstall": false,
+      "installerIcon": "desktop/assets/app-icon.ico",
+      "uninstallerIcon": "desktop/assets/app-icon.ico"
     }
   }
 }

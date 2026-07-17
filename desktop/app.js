@@ -29,6 +29,8 @@ let currentView = "library";
 let detailReturnView = "library";
 let detailRecord = null;
 let imageSelection = null;
+let fallbackSelection = null;
+let terminalThemes = [];
 let designerPosition = "right";
 let designerFit = "cover";
 let idTouched = false;
@@ -91,6 +93,12 @@ function originName(origin) {
   return origin === "heige" ? "HeiGe" : origin === "builder" ? "Builder" : "Studio";
 }
 
+function runtimeName(runtime) {
+  if (runtime === "builder-package-v1") return "Builder 增强运行时";
+  if (runtime === "windows-stage-v1") return "Studio 动态舞台";
+  return "Windows CSS";
+}
+
 function imageFallback(image, container) {
   image.addEventListener("error", () => container.classList.add("failed"), { once: true });
 }
@@ -112,7 +120,7 @@ function renderLibrary() {
     image.alt = `${skin.name} 预览`;
     card.querySelector(".origin-badge").textContent = originName(skin.origin);
     card.querySelector("h2").textContent = skin.name;
-    card.querySelector(".skin-heading p").textContent = skin.runtime === "builder-package-v1" ? "增强运行时" : "Windows CSS";
+    card.querySelector(".skin-heading p").textContent = runtimeName(skin.runtime);
     card.querySelector(".skin-description").textContent = skin.description || "本地 Codex 皮肤";
     card.querySelector(".card-media").addEventListener("click", () => openDetail(skin, "library"));
     card.querySelector(".detail-button").addEventListener("click", () => openDetail(skin, "library"));
@@ -121,7 +129,7 @@ function renderLibrary() {
     apply.disabled = busy || active;
     apply.addEventListener("click", () => requestApply(skin));
     const edit = card.querySelector(".edit-button");
-    edit.hidden = skin.runtime !== "windows-css-v1";
+    edit.hidden = !["windows-css-v1", "windows-stage-v1"].includes(skin.runtime);
     edit.addEventListener("click", () => editSkin(skin.id));
     card.querySelector(".delete-button").addEventListener("click", () => confirmAction("删除皮肤", `将从本地皮肤库删除“${skin.name}”。`, () => removeSkin(skin.id)));
     ui.grid.append(card);
@@ -143,7 +151,7 @@ function renderCatalog() {
     image.src = item.previewUrl;
     image.alt = `${item.name} GitHub 预览`;
     imageFallback(image, media);
-    card.querySelector(".origin-badge").textContent = item.providerKey === "heige" ? "HeiGe" : "Builder";
+    card.querySelector(".origin-badge").textContent = item.providerKey === "heige" ? "HeiGe" : item.providerKey === "builder" ? "Builder" : "GitHub";
     card.querySelector("h2").textContent = item.name;
     card.querySelector(".catalog-info > p").textContent = item.description;
     card.querySelector(".runtime-label").textContent = item.runtime;
@@ -219,13 +227,35 @@ function renderPetdex() {
   more.textContent = `加载更多（剩余 ${Math.max(0, entries.length - petdexVisible)}）`;
 }
 
+function renderTerminalThemes() {
+  const grid = document.querySelector("#terminal-theme-grid");
+  const template = document.querySelector("#terminal-theme-template");
+  grid.replaceChildren();
+  for (const theme of terminalThemes) {
+    const card = template.content.firstElementChild.cloneNode(true);
+    card.style.setProperty("--term-bg", theme.background);
+    card.style.setProperty("--term-fg", theme.foreground);
+    card.style.setProperty("--term-red", theme.red);
+    card.style.setProperty("--term-yellow", theme.yellow);
+    card.style.setProperty("--term-green", theme.green);
+    card.style.setProperty("--term-cyan", theme.cyan);
+    card.style.setProperty("--term-blue", theme.blue);
+    card.style.setProperty("--term-purple", theme.purple);
+    card.querySelector("h2").textContent = theme.name;
+    card.querySelector("p").textContent = theme.description;
+    card.querySelector("button").addEventListener("click", () => run(() => api.installTerminalTheme(theme.id), `${theme.name} 已安装到 Windows Terminal`));
+    grid.append(card);
+  }
+}
+
 async function refresh() {
   try {
-    appState = await api.getState();
+    [appState, terminalThemes] = await Promise.all([api.getState(), api.getTerminalThemes()]);
     renderLibrary();
     renderCatalog();
     renderPets();
     renderPetdex();
+    renderTerminalThemes();
   } catch (error) { toast(cleanError(error), true); }
 }
 
@@ -330,11 +360,13 @@ function localDetail(skin) {
   return {
     ...skin,
     provider: catalogMatch?.provider ?? (skin.origin === "studio" ? "本地设计" : originName(skin.origin)),
-    runtime: skin.runtime === "builder-package-v1" ? "Builder 增强运行时" : "Windows CSS",
+    runtime: runtimeName(skin.runtime),
     format: catalogMatch?.format ?? "hub.skin.json",
     platforms: ["Windows"],
-    features: catalogMatch?.features ?? ["本地图片主视觉", "可编辑色彩系统", "窗口与全屏响应式 CSS", "renderer reload 自动恢复"],
-    compatibility: catalogMatch?.compatibility ?? "由 Windows Studio 生成受控 CSS，不执行第三方 renderer JavaScript。",
+    features: catalogMatch?.features ?? (skin.runtime === "windows-stage-v1"
+      ? ["动态主视觉与静态回退", "品牌文案与角色舞台", "受控 DOM 装饰层", "窗口与全屏响应式适配"]
+      : ["本地图片主视觉", "可编辑色彩系统", "窗口与全屏响应式 CSS", "renderer reload 自动恢复"]),
+    compatibility: catalogMatch?.compatibility ?? "由 Windows Studio 生成受控 CSS 与舞台 DOM，不执行用户提供的 JavaScript。",
     rights: catalogMatch?.rights ?? "本地图片与皮肤内容的使用权由创建者负责。",
     repositoryUrl: skin.source?.repositoryUrl ?? catalogMatch?.repositoryUrl ?? null,
     sourceUrl: skin.source?.sourceUrl ?? catalogMatch?.sourceUrl ?? null,
@@ -385,7 +417,7 @@ function openDetail(record, scope) {
     actions.append(createAction("前往下载", "primary", () => openLink(item.downloadUrl)));
   } else {
     if (item.sourceUrl) actions.append(createAction("查看源码", "secondary", () => openLink(item.sourceUrl)));
-    if (record.runtime === "windows-css-v1") actions.append(createAction("编辑", "secondary", () => editSkin(record.id)));
+    if (["windows-css-v1", "windows-stage-v1"].includes(record.runtime)) actions.append(createAction("编辑", "secondary", () => editSkin(record.id)));
     const active = appState.runtime?.activeSkinId === record.id;
     const apply = createAction(active ? "已应用" : "应用到 Codex", "primary", () => requestApply(record));
     apply.disabled = active;
@@ -461,10 +493,12 @@ function resetDesigner() {
   document.querySelector("#design-form").reset();
   document.querySelector("#skin-id").value = "";
   imageSelection = null;
+  fallbackSelection = null;
   idTouched = false;
   designerPosition = "right";
   designerFit = "cover";
-  document.querySelector("#asset-label").textContent = "选择图片";
+  document.querySelector("#asset-label").textContent = "选择动态主视觉";
+  document.querySelector("#fallback-label").textContent = "选择静态回退图";
   document.querySelectorAll("[data-position]").forEach((button) => button.classList.toggle("selected", button.dataset.position === "right"));
   document.querySelectorAll("[data-fit]").forEach((button) => button.classList.toggle("selected", button.dataset.fit === "cover"));
   document.querySelector("#designer-title").textContent = "新建皮肤";
@@ -476,7 +510,18 @@ function designPayload() {
     id: document.querySelector("#skin-id").value.trim(),
     name: document.querySelector("#skin-name").value.trim(),
     description: document.querySelector("#skin-description").value.trim(),
-    imageToken: imageSelection?.token,
+    animatedHeroToken: imageSelection?.token,
+    fallbackToken: fallbackSelection?.token,
+    stage: {
+      brand: document.querySelector("#stage-brand").value.trim() || document.querySelector("#skin-name").value.trim(),
+      tagline: document.querySelector("#stage-tagline").value.trim(),
+      ribbon: document.querySelector("#stage-ribbon").value.trim(),
+      height: Number(document.querySelector("#stage-height").value),
+      artPosition: designerPosition,
+      artScale: Number(document.querySelector("#stage-scale").value),
+      particles: document.querySelector("#stage-particles").value,
+      showBadge: document.querySelector("#stage-badge").checked
+    },
     colors: {
       accent: document.querySelector("#color-accent").value,
       secondary: document.querySelector("#color-secondary").value,
@@ -504,21 +549,35 @@ function syncPreview() {
   preview.style.setProperty("--p-opacity", String(value.appearance.panelOpacity / 100));
   preview.style.setProperty("--p-blur", `${value.appearance.blur}px`);
   preview.style.setProperty("--p-radius", `${value.appearance.radius}px`);
-  preview.style.backgroundImage = imageSelection ? `linear-gradient(rgba(255,255,255,${value.appearance.overlay / 100}), rgba(255,255,255,${Math.min(.85, (value.appearance.overlay + 20) / 100)})), url(${JSON.stringify(imageSelection.dataUrl)})` : "none";
+  preview.style.backgroundImage = fallbackSelection ? `linear-gradient(rgba(255,255,255,${value.appearance.overlay / 100}), rgba(255,255,255,${Math.min(.85, (value.appearance.overlay + 20) / 100)})), url(${JSON.stringify(fallbackSelection.dataUrl)})` : "none";
   preview.style.backgroundPosition = `${designerPosition} center`;
   preview.style.backgroundSize = designerFit;
-  document.querySelector("#mock-title").textContent = value.name || "你的新皮肤";
+  document.querySelector("#mock-title").textContent = value.stage.brand || value.name || "你的新皮肤";
+  document.querySelector("#mock-tagline").textContent = value.stage.tagline;
+  document.querySelector("#mock-ribbon").textContent = value.stage.ribbon;
+  document.querySelector("#mock-ribbon").hidden = !value.stage.ribbon;
+  document.querySelector("#mock-badge").hidden = !value.stage.showBadge;
+  const art = document.querySelector("#mock-art");
+  if (imageSelection) art.src = imageSelection.dataUrl;
+  else art.removeAttribute("src");
+  art.style.objectPosition = `${value.stage.artPosition} center`;
+  art.style.transformOrigin = `${value.stage.artPosition} center`;
+  preview.style.setProperty("--p-stage-height", `${Math.min(64, Math.max(30, value.stage.height / 6))}%`);
+  preview.style.setProperty("--p-art-scale", String(value.stage.artScale / 100));
   document.querySelector("#overlay-output").textContent = `${value.appearance.overlay}%`;
   document.querySelector("#opacity-output").textContent = `${value.appearance.panelOpacity}%`;
   document.querySelector("#blur-output").textContent = `${value.appearance.blur}px`;
   document.querySelector("#radius-output").textContent = `${value.appearance.radius}px`;
+  document.querySelector("#stage-height-output").textContent = `${value.stage.height}px`;
+  document.querySelector("#stage-scale-output").textContent = `${value.stage.artScale}%`;
   document.querySelectorAll("input[type=color]").forEach((input) => { input.nextElementSibling.textContent = input.value.toUpperCase(); });
 }
 
 async function saveDesign(applyAfter) {
   const form = document.querySelector("#design-form");
   if (!form.reportValidity()) return;
-  if (!imageSelection) return toast("请选择主视觉图片", true);
+  if (!imageSelection) return toast("请选择动态主视觉", true);
+  if (!fallbackSelection) return toast("请选择静态回退图", true);
   const result = await run(() => api.saveSkin(designPayload()), "皮肤已保存");
   if (!result) return;
   if (applyAfter) await requestApply(result.skin);
@@ -528,8 +587,9 @@ async function saveDesign(applyAfter) {
 async function editSkin(id) {
   const result = await run(() => api.editSkin(id));
   if (!result) return;
-  const { manifest, image } = result;
+  const { manifest, image, fallback } = result;
   imageSelection = image;
+  fallbackSelection = fallback;
   idTouched = true;
   document.querySelector("#skin-name").value = manifest.name;
   document.querySelector("#skin-id").value = manifest.id;
@@ -542,9 +602,17 @@ async function editSkin(id) {
   document.querySelector("#appearance-opacity").value = manifest.appearance.panelOpacity;
   document.querySelector("#appearance-blur").value = manifest.appearance.blur;
   document.querySelector("#appearance-radius").value = manifest.appearance.radius;
-  designerPosition = manifest.appearance.position;
+  document.querySelector("#stage-brand").value = manifest.stage?.brand ?? manifest.name;
+  document.querySelector("#stage-tagline").value = manifest.stage?.tagline ?? "";
+  document.querySelector("#stage-ribbon").value = manifest.stage?.ribbon ?? "";
+  document.querySelector("#stage-height").value = manifest.stage?.height ?? 250;
+  document.querySelector("#stage-scale").value = manifest.stage?.artScale ?? 100;
+  document.querySelector("#stage-particles").value = manifest.stage?.particles ?? "sparkles";
+  document.querySelector("#stage-badge").checked = manifest.stage?.showBadge !== false;
+  designerPosition = manifest.stage?.artPosition ?? manifest.appearance.position;
   designerFit = manifest.appearance.fit;
   document.querySelector("#asset-label").textContent = image.name;
+  document.querySelector("#fallback-label").textContent = fallback.name;
   document.querySelector("#designer-title").textContent = `编辑 ${manifest.name}`;
   document.querySelectorAll("[data-position]").forEach((button) => button.classList.toggle("selected", button.dataset.position === designerPosition));
   document.querySelectorAll("[data-fit]").forEach((button) => button.classList.toggle("selected", button.dataset.fit === designerFit));
@@ -560,10 +628,17 @@ document.querySelector("#cancel-design").addEventListener("click", () => showVie
 document.querySelector("#save-design").addEventListener("click", () => saveDesign(false));
 document.querySelector("#save-apply").addEventListener("click", () => saveDesign(true));
 document.querySelector("#choose-image").addEventListener("click", async () => {
-  const selected = await api.chooseImage();
+  const selected = await api.chooseImage("animated");
   if (!selected) return;
   imageSelection = selected;
   document.querySelector("#asset-label").textContent = selected.name;
+  syncPreview();
+});
+document.querySelector("#choose-fallback").addEventListener("click", async () => {
+  const selected = await api.chooseImage("fallback");
+  if (!selected) return;
+  fallbackSelection = selected;
+  document.querySelector("#fallback-label").textContent = selected.name;
   syncPreview();
 });
 document.querySelector("#skin-name").addEventListener("input", (event) => {
@@ -572,6 +647,7 @@ document.querySelector("#skin-name").addEventListener("input", (event) => {
 });
 document.querySelector("#skin-id").addEventListener("input", () => { idTouched = true; });
 document.querySelectorAll("input[type=color], input[type=range]").forEach((input) => input.addEventListener("input", syncPreview));
+document.querySelectorAll("#stage-brand, #stage-tagline, #stage-ribbon, #stage-particles, #stage-badge").forEach((input) => input.addEventListener("input", syncPreview));
 document.querySelectorAll("[data-position]").forEach((button) => button.addEventListener("click", () => {
   designerPosition = button.dataset.position;
   document.querySelectorAll("[data-position]").forEach((item) => item.classList.toggle("selected", item === button));
@@ -596,6 +672,7 @@ document.querySelector("#import-skins").addEventListener("click", importSkins);
 document.querySelector("#restore-native").addEventListener("click", () => run(() => api.deactivate(), "已恢复 Codex 原生外观"));
 document.querySelector("#open-library").addEventListener("click", () => api.openLibrary());
 document.querySelector("#open-pet-library").addEventListener("click", () => api.openPetLibrary());
+document.querySelector("#open-terminal-settings").addEventListener("click", () => run(() => api.openTerminalSettings()));
 ["#browse-petdex", "#empty-petdex"].forEach((selector) => document.querySelector(selector).addEventListener("click", () => showView("petdex")));
 ui.restart.addEventListener("click", () => confirmAction("启用皮肤模式", "Codex 将关闭并重新启动，未提交的输入内容可能丢失。", () => run(() => api.restartCodex(), "Codex 已进入皮肤模式"), "重启 Codex"));
 ui.dialog.addEventListener("close", async () => {

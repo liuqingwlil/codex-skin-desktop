@@ -6,7 +6,7 @@ Windows Codex 桌面皮肤设计器、皮肤库、Petdex 宠物目录和一键�
 
 ## 功能
 
-- **可视化设计**：选择 PNG、JPEG、WebP 或 GIF，调整主色、辅色、面板色、文字色、背景遮罩、面板不透明度、玻璃模糊、圆角、背景位置和适配方式。
+- **增强舞台设计器**：分别选择动态主视觉与静态回退图，配置品牌标题、副标题、徽章文案、角色位置与缩放、舞台高度和装饰效果，生成受控 `windows-stage-v1` 皮肤。
 - **本地皮肤库**：添加、编辑、删除、预览、应用皮肤，窗口关闭后驻留托盘并持续监控 Codex renderer reload。
 - **一键切换**：连接 Windows Codex 的本机 CDP 主窗口，应用新皮肤前清理旧皮肤，失败时回滚。
 - **恢复原生**：移除 Studio 管理的 CSS、DOM、observer 和 timer，不修改 `app.asar`、MSIX 安装目录或官方签名。
@@ -17,24 +17,26 @@ Windows Codex 桌面皮肤设计器、皮肤库、Petdex 宠物目录和一键�
 - **Petdex 目录**：直接读取 `https://petdex.dev/api/manifest`，展示网站已审核发布的在线宠物资源。
 - **宠物一键切换**：校验并下载 `pet.json + spritesheet` 到 `%USERPROFILE%\.codex\pets`，更新 Codex 桌面宠物配置后重启生效。
 - **宠物详情**：每个资源提供作者、格式、协议版本、Petdex 详情页和 Petdex GitHub 源码入口。
+- **Codex CLI 主题**：预览并安装 Windows Terminal 配色方案；Codex CLI 继承终端宿主颜色，不写入不存在的 Codex 主题配置字段。
 
-## EXE
+## Windows 安装包
 
-便携版输出：
+`v0.4.1` 提供两个 NSIS 安装包，安装向导允许选择安装目录，并自动创建桌面和开始菜单快捷方式：
 
 ```text
-release/Codex-Skin-Studio-0.4.0.exe
+release/Codex-Skin-Studio-0.4.1-x64-Setup.exe
+release/Codex-Skin-Studio-0.4.1-arm64-Setup.exe
 ```
 
-双击即可运行，不需要安装 Node.js。首次启动时本地皮肤库为空；在“GitHub 目录”查看详情并前往源仓库下载，解压后再使用“导入”选择项目或单个皮肤包目录。
+Intel/AMD 电脑选择 `x64`，Windows on ARM 设备选择 `arm64`。安装后不需要 Node.js。首次启动时本地皮肤库为空；在“GitHub 目录”查看详情并前往源仓库下载，解压后再使用“导入”选择项目或单个皮肤包目录。
 
 如果 Codex 没有开放 CDP，左下角会显示“等待皮肤模式”。点击“启用皮肤模式”并确认后，Studio 会关闭并以仅监听 `127.0.0.1:9229` 的调试参数重新启动 Codex。
 
-> 便携版当前未使用商业代码签名证书。Windows SmartScreen 可能显示未知发布者，但文件不会申请管理员权限或写入 `Program Files\WindowsApps`。
+> 安装包当前未使用商业代码签名证书。Windows SmartScreen 可能显示未知发布者，但安装器不会修改 `Program Files\WindowsApps` 或 Codex 的 `app.asar`。
 
 ## 使用流程
 
-1. 打开 `Codex-Skin-Studio-0.4.0.exe`。
+1. 运行与系统架构对应的 `Codex-Skin-Studio-0.4.1-*-Setup.exe` 并完成安装。
 2. 从“GitHub 目录”进入皮肤详情并前往下载，或进入“设计器”新建皮肤。
 3. 下载并解压后，通过“本地皮肤 → 导入”加入本地库。
 4. 点击“应用”。Builder 皮肤包含 renderer 脚本，首次应用会显示信任确认。
