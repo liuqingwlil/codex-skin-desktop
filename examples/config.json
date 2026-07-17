@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "sources": [
+    {
+      "type": "heige-studio",
+      "root": "~/.codex/heige-codex-skin-studio",
+      "userThemesRoot": "~/Library/Application Support/HeiGeCodexSkinStudio/themes",
+      "port": 9341
+    },
+    {
+      "type": "skin-packages",
+      "root": "~/.codex/skills",
+      "depth": 2
+    }
+  ]
+}

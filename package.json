@@ -1,0 +1,50 @@
+{
+  "name": "codex-skin-hub",
+  "version": "0.4.0",
+  "description": "Windows Codex skin and Petdex desktop studio with one-click switching.",
+  "author": "liuqingwlil",
+  "private": true,
+  "type": "module",
+  "main": "electron/main.mjs",
+  "bin": {
+    "codex-skin": "src/cli.mjs"
+  },
+  "scripts": {
+    "start": "electron .",
+    "dev": "electron .",
+    "serve": "node src/cli.mjs serve --open",
+    "check": "node --check src/cli.mjs && node --check src/server.mjs && node --check electron/main.mjs && node --check desktop/app.js && node --check src/windows/runtime.mjs && node --check src/windows/petdex.mjs",
+    "icon:build": "node scripts/build-icon.cjs",
+    "build:win": "electron-builder --win portable"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "devDependencies": {
+    "electron": "43.1.1",
+    "electron-builder": "26.15.3",
+    "sharp": "^0.35.3"
+  },
+  "build": {
+    "appId": "com.heige.codex-skin-studio",
+    "productName": "Codex Skin Studio",
+    "artifactName": "Codex-Skin-Studio-${version}.${ext}",
+    "asar": true,
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "desktop/**/*",
+      "!desktop/assets/app-logo-source.png",
+      "electron/**/*",
+      "src/windows/**/*",
+      "package.json"
+    ],
+    "win": {
+      "icon": "desktop/assets/app-icon.png",
+      "target": [
+        "portable"
+      ]
+    }
+  }
+}

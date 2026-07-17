@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: skin-preview: pet-preview: https://raw.githubusercontent.com https://assets.petdex.dev; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'">
+    <title>Codex Skin Studio</title>
+    <link rel="stylesheet" href="styles.css">
+  </head>
+  <body>
+    <header class="titlebar">
+      <img src="assets/app-icon.png" alt="">
+      <strong>Codex Skin Studio</strong>
+      <span>Windows</span>
+    </header>
+
+    <div class="app-shell">
+      <aside class="sidebar">
+        <nav class="nav" aria-label="主导航">
+          <button class="nav-button active" type="button" data-view="library" title="本地皮肤"><span aria-hidden="true">▦</span><b>本地皮肤</b></button>
+          <button class="nav-button" type="button" data-view="catalog" title="GitHub 目录"><span aria-hidden="true">◎</span><b>GitHub 目录</b></button>
+          <button class="nav-button" type="button" data-view="pets" title="本地宠物"><span aria-hidden="true">♙</span><b>本地宠物</b></button>
+          <button class="nav-button" type="button" data-view="petdex" title="Petdex 宠物"><span aria-hidden="true">◇</span><b>Petdex 宠物</b></button>
+          <button class="nav-button" type="button" data-view="designer" title="设计器"><span aria-hidden="true">◐</span><b>设计器</b></button>
+        </nav>
+
+        <section class="runtime-panel" aria-labelledby="runtime-title">
+          <div class="runtime-heading"><span class="runtime-dot" id="runtime-dot"></span><strong id="runtime-title">检测中</strong></div>
+          <p id="runtime-detail">正在连接 Codex</p>
+          <button id="restart-codex" type="button">启用皮肤模式</button>
+        </section>
+      </aside>
+
+      <main class="main-content">
+        <section class="view active" id="library-view">
+          <div class="content-frame">
+            <header class="view-header">
+              <div><p class="eyebrow">LOCAL LIBRARY</p><h1>本地皮肤</h1></div>
+              <div class="header-actions">
+                <button class="icon-button" id="open-library" type="button" title="打开皮肤目录" aria-label="打开皮肤目录">⌂</button>
+                <button class="secondary-button" id="import-skins" type="button">导入</button>
+                <button class="primary-button" id="new-skin" type="button">新建设计</button>
+              </div>
+            </header>
+
+            <div class="toolbar">
+              <label class="search-box"><span aria-hidden="true">⌕</span><input id="library-search" type="search" placeholder="搜索本地皮肤" aria-label="搜索本地皮肤"></label>
+              <div class="toolbar-meta"><span><strong id="skin-count">0</strong> 个皮肤</span><button class="secondary-button" id="restore-native" type="button">恢复原生</button></div>
+            </div>
+            <div class="skin-grid" id="skin-grid"></div>
+            <div class="empty-state" id="empty-state" hidden>
+              <img src="assets/app-icon.png" alt="">
+              <h2>还没有本地皮肤</h2>
+              <div><button class="secondary-button" id="empty-catalog" type="button">浏览 GitHub 目录</button><button class="primary-button" id="empty-new" type="button">新建设计</button></div>
+            </div>
+          </div>
+        </section>
+
+        <section class="view" id="catalog-view">
+          <div class="content-frame">
+            <header class="view-header">
+              <div><p class="eyebrow">GITHUB CATALOG</p><h1>GitHub 皮肤目录</h1></div>
+              <span class="catalog-mode"><i></i>直接连接源仓库</span>
+            </header>
+            <div class="toolbar catalog-toolbar">
+              <label class="search-box"><span aria-hidden="true">⌕</span><input id="catalog-search" type="search" placeholder="搜索名称或仓库" aria-label="搜索 GitHub 皮肤"></label>
+              <div class="segmented compact" id="provider-filter" aria-label="来源筛选">
+                <button class="selected" type="button" data-provider="all">全部</button>
+                <button type="button" data-provider="heige">HeiGe</button>
+                <button type="button" data-provider="builder">Builder</button>
+              </div>
+            </div>
+            <div class="catalog-grid" id="catalog-grid"></div>
+          </div>
+        </section>
+
+        <section class="view" id="pets-view">
+          <div class="content-frame">
+            <header class="view-header">
+              <div><p class="eyebrow">LOCAL PETS</p><h1>本地宠物</h1></div>
+              <div class="header-actions">
+                <button class="icon-button" id="open-pet-library" type="button" title="打开宠物目录" aria-label="打开宠物目录">⌂</button>
+                <button class="primary-button" id="browse-petdex" type="button">浏览 Petdex</button>
+              </div>
+            </header>
+            <div class="toolbar">
+              <label class="search-box"><span aria-hidden="true">⌕</span><input id="pet-search" type="search" placeholder="搜索本地宠物" aria-label="搜索本地宠物"></label>
+              <div class="toolbar-meta"><span><strong id="pet-count">0</strong> 个宠物</span></div>
+            </div>
+            <div class="pet-grid" id="pet-grid"></div>
+            <div class="empty-state" id="pet-empty" hidden>
+              <img src="assets/app-icon.png" alt="">
+              <h2>还没有本地宠物</h2>
+              <p>从 Petdex 选择资源，下载后即可应用到 Codex。</p>
+              <button class="primary-button" id="empty-petdex" type="button">打开 Petdex 目录</button>
+            </div>
+          </div>
+        </section>
+
+        <section class="view" id="petdex-view">
+          <div class="content-frame">
+            <header class="view-header">
+              <div><p class="eyebrow">PETDEX COMMUNITY</p><h1>Petdex 宠物目录</h1></div>
+              <span class="catalog-mode"><i></i><span id="petdex-status">连接 petdex.dev</span></span>
+            </header>
+            <div class="toolbar petdex-toolbar">
+              <label class="search-box"><span aria-hidden="true">⌕</span><input id="petdex-search" type="search" placeholder="搜索名称、作者或类型" aria-label="搜索 Petdex 宠物"></label>
+              <div class="toolbar-meta"><span><strong id="petdex-count">0</strong> 个在线资源</span></div>
+            </div>
+            <div class="pet-grid" id="petdex-grid"></div>
+            <div class="load-row"><button class="secondary-button" id="petdex-more" type="button" hidden>加载更多</button></div>
+            <div class="empty-state compact-empty" id="petdex-empty" hidden><h2>暂时无法读取 Petdex</h2><p id="petdex-error"></p></div>
+          </div>
+        </section>
+
+        <section class="view" id="detail-view">
+          <div class="content-frame detail-frame">
+            <button class="back-button" id="detail-back" type="button"><span aria-hidden="true">←</span>返回</button>
+            <div class="detail-media"><img id="detail-image" alt=""><div class="detail-pet-preview" id="detail-pet-preview" hidden></div><div class="image-fallback" id="detail-image-fallback">预览暂不可用</div></div>
+            <header class="detail-header">
+              <div>
+                <div class="detail-badges"><span id="detail-provider"></span><span id="detail-runtime"></span></div>
+                <h1 id="detail-name"></h1>
+                <p id="detail-description"></p>
+              </div>
+              <div class="detail-actions" id="detail-actions"></div>
+            </header>
+            <div class="detail-layout">
+              <section class="detail-section">
+                <h2 id="detail-feature-title">功能</h2>
+                <ul class="feature-list" id="detail-features"></ul>
+              </section>
+              <section class="detail-section">
+                <h2 id="detail-compatibility-title">Windows 适配</h2>
+                <p id="detail-compatibility"></p>
+              </section>
+              <aside class="source-panel">
+                <h2>来源</h2>
+                <dl><div><dt>项目</dt><dd id="detail-source-name"></dd></div><div><dt>格式</dt><dd id="detail-format"></dd></div><div><dt>平台</dt><dd id="detail-platforms"></dd></div></dl>
+                <p id="detail-rights"></p>
+              </aside>
+            </div>
+          </div>
+        </section>
+
+        <section class="view" id="designer-view">
+          <div class="content-frame">
+            <header class="view-header">
+              <div><p class="eyebrow">VISUAL EDITOR</p><h1 id="designer-title">新建皮肤</h1></div>
+              <div class="header-actions"><button class="secondary-button" id="cancel-design" type="button">取消</button><button class="secondary-button" id="save-design" type="button">保存</button><button class="primary-button" id="save-apply" type="button">保存并应用</button></div>
+            </header>
+
+            <div class="designer-layout">
+              <form class="control-panel" id="design-form">
+                <fieldset>
+                  <legend>基本信息</legend>
+                  <label>名称<input id="skin-name" name="name" maxlength="100" required placeholder="例如：霓虹工作台"></label>
+                  <label>ID<input id="skin-id" name="id" maxlength="64" pattern="[a-z0-9]+(?:-[a-z0-9]+)*" required placeholder="neon-workbench"></label>
+                  <label>说明<textarea id="skin-description" name="description" maxlength="240" rows="2"></textarea></label>
+                </fieldset>
+                <fieldset>
+                  <legend>主视觉</legend>
+                  <button class="asset-picker" id="choose-image" type="button"><span aria-hidden="true">▧</span><span><strong id="asset-label">选择图片</strong><small>PNG · JPEG · WebP · GIF</small></span></button>
+                  <div class="segmented" aria-label="背景位置"><button type="button" data-position="left">左</button><button type="button" data-position="center">居中</button><button class="selected" type="button" data-position="right">右</button></div>
+                  <div class="segmented" aria-label="背景适配"><button class="selected" type="button" data-fit="cover">铺满</button><button type="button" data-fit="contain">完整</button></div>
+                </fieldset>
+                <fieldset>
+                  <legend>颜色</legend>
+                  <div class="color-grid">
+                    <label>主色<span class="color-input"><input type="color" id="color-accent" value="#24c9d7"><output>#24C9D7</output></span></label>
+                    <label>辅色<span class="color-input"><input type="color" id="color-secondary" value="#ef8fd3"><output>#EF8FD3</output></span></label>
+                    <label>面板<span class="color-input"><input type="color" id="color-surface" value="#f7fbff"><output>#F7FBFF</output></span></label>
+                    <label>文字<span class="color-input"><input type="color" id="color-text" value="#17344f"><output>#17344F</output></span></label>
+                  </div>
+                </fieldset>
+                <fieldset>
+                  <legend>界面质感</legend>
+                  <label class="range-label"><span>背景遮罩<output id="overlay-output">35%</output></span><input type="range" id="appearance-overlay" min="0" max="90" value="35"></label>
+                  <label class="range-label"><span>面板不透明度<output id="opacity-output">88%</output></span><input type="range" id="appearance-opacity" min="40" max="100" value="88"></label>
+                  <label class="range-label"><span>玻璃模糊<output id="blur-output">18px</output></span><input type="range" id="appearance-blur" min="0" max="40" value="18"></label>
+                  <label class="range-label"><span>圆角<output id="radius-output">10px</output></span><input type="range" id="appearance-radius" min="0" max="24" value="10"></label>
+                </fieldset>
+              </form>
+
+              <section class="preview-panel" aria-labelledby="preview-title">
+                <div class="preview-toolbar"><strong id="preview-title">Codex 预览</strong><span>响应式窗口</span></div>
+                <div class="codex-preview" id="codex-preview">
+                  <aside class="mock-sidebar"><div class="mock-logo">C</div><span></span><span></span><span></span><div class="mock-thread active"></div><div class="mock-thread"></div><div class="mock-thread short"></div></aside>
+                  <div class="mock-main"><div class="mock-top"><span></span><span></span></div><div class="mock-copy"><small>CODEX</small><strong id="mock-title">你的新皮肤</strong><p></p><p class="short"></p></div><div class="mock-card-row"><div></div><div></div><div></div></div><div class="mock-composer"><span></span><button type="button" tabindex="-1">↑</button></div></div>
+                </div>
+              </section>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <dialog id="confirm-dialog"><form method="dialog"><h2 id="confirm-title">确认操作</h2><p id="confirm-message"></p><div class="dialog-actions"><button class="secondary-button" value="cancel">取消</button><button class="primary-button" id="confirm-action" value="confirm">确认</button></div></form></dialog>
+    <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+    <template id="skin-card-template">
+      <article class="skin-card"><button class="card-media" type="button"><img alt="" loading="lazy"><span class="origin-badge"></span></button><div class="skin-info"><div class="skin-heading"><div><h2></h2><p></p></div><span class="active-badge">当前</span></div><p class="skin-description"></p><div class="card-actions"><button class="secondary-button detail-button" type="button">详情</button><button class="primary-button apply-button" type="button">应用</button><button class="icon-button edit-button" type="button" title="编辑" aria-label="编辑">✎</button><button class="icon-button delete-button" type="button" title="删除" aria-label="删除">×</button></div></div></article>
+    </template>
+    <template id="catalog-card-template">
+      <article class="catalog-card"><button class="card-media" type="button"><img alt="" loading="lazy"><span class="origin-badge"></span><span class="remote-badge">GitHub</span></button><div class="catalog-info"><h2></h2><p></p><div><span class="runtime-label"></span><button class="secondary-button detail-button" type="button">查看详情</button></div></div></article>
+    </template>
+    <template id="pet-card-template">
+      <article class="pet-card"><button class="pet-media" type="button"><span class="pet-sprite" aria-hidden="true"></span><span class="origin-badge"></span><span class="active-badge">当前</span></button><div class="pet-info"><div class="pet-heading"><div><h2></h2><p></p></div></div><p class="pet-description"></p><div class="pet-actions"><button class="secondary-button detail-button" type="button">详情</button><button class="primary-button pet-apply" type="button">应用</button><button class="icon-button pet-delete" type="button" title="删除" aria-label="删除">×</button></div></div></article>
+    </template>
+    <template id="petdex-card-template">
+      <article class="pet-card remote-pet"><button class="pet-media" type="button"><span class="pet-sprite" aria-hidden="true"></span><span class="origin-badge">Petdex</span><span class="remote-badge">在线</span></button><div class="pet-info"><div class="pet-heading"><div><h2></h2><p></p></div></div><p class="pet-description"></p><div class="pet-actions remote-actions"><button class="secondary-button detail-button" type="button">详情</button><button class="primary-button pet-install" type="button">下载并使用</button></div></div></article>
+    </template>
+    <script src="app.js"></script>
+  </body>
+</html>

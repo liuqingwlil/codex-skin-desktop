@@ -1,2 +1,90 @@
-# codex-skin-desktop
-这是一个codex主题和宠物的聚合器
+# Codex Skin Studio（Windows）
+
+Windows Codex 桌面皮肤设计器、皮肤库、Petdex 宠物目录和一键切换工具。
+
+![Codex Skin Studio 图标](desktop/assets/app-icon.png)
+
+## 功能
+
+- **可视化设计**：选择 PNG、JPEG、WebP 或 GIF，调整主色、辅色、面板色、文字色、背景遮罩、面板不透明度、玻璃模糊、圆角、背景位置和适配方式。
+- **本地皮肤库**：添加、编辑、删除、预览、应用皮肤，窗口关闭后驻留托盘并持续监控 Codex renderer reload。
+- **一键切换**：连接 Windows Codex 的本机 CDP 主窗口，应用新皮肤前清理旧皮肤，失败时回滚。
+- **恢复原生**：移除 Studio 管理的 CSS、DOM、observer 和 timer，不修改 `app.asar`、MSIX 安装目录或官方签名。
+- **GitHub 目录**：内置的只有来源元数据。每个皮肤都有独立详情、远程预览、精确源码目录和下载按钮。
+- **HeiGe 兼容**：用户下载后导入 `theme.json + hero`，转换为 Windows CSS 运行时。
+- **Builder 兼容**：用户下载后导入 `skin.json + renderer-inject.js + CSS/GIF/PNG` 增强皮肤包。
+- **Codex++ 共存**：优先复用 Codex++ 已开放的 `127.0.0.1:9229`，不启动第二个 watcher 端口。
+- **Petdex 目录**：直接读取 `https://petdex.dev/api/manifest`，展示网站已审核发布的在线宠物资源。
+- **宠物一键切换**：校验并下载 `pet.json + spritesheet` 到 `%USERPROFILE%\.codex\pets`，更新 Codex 桌面宠物配置后重启生效。
+- **宠物详情**：每个资源提供作者、格式、协议版本、Petdex 详情页和 Petdex GitHub 源码入口。
+
+## EXE
+
+便携版输出：
+
+```text
+release/Codex-Skin-Studio-0.4.0.exe
+```
+
+双击即可运行，不需要安装 Node.js。首次启动时本地皮肤库为空；在“GitHub 目录”查看详情并前往源仓库下载，解压后再使用“导入”选择项目或单个皮肤包目录。
+
+如果 Codex 没有开放 CDP，左下角会显示“等待皮肤模式”。点击“启用皮肤模式”并确认后，Studio 会关闭并以仅监听 `127.0.0.1:9229` 的调试参数重新启动 Codex。
+
+> 便携版当前未使用商业代码签名证书。Windows SmartScreen 可能显示未知发布者，但文件不会申请管理员权限或写入 `Program Files\WindowsApps`。
+
+## 使用流程
+
+1. 打开 `Codex-Skin-Studio-0.4.0.exe`。
+2. 从“GitHub 目录”进入皮肤详情并前往下载，或进入“设计器”新建皮肤。
+3. 下载并解压后，通过“本地皮肤 → 导入”加入本地库。
+4. 点击“应用”。Builder 皮肤包含 renderer 脚本，首次应用会显示信任确认。
+5. 点击“恢复原生”移除当前皮肤。
+6. 关闭主窗口后程序留在系统托盘；从托盘菜单可重新打开、恢复原生或退出。
+
+## 是否需要云服务
+
+皮肤目录不需要自建云服务，预览和下载直接指向 GitHub。Petdex 宠物使用 Petdex 现有公开目录与对象存储，应用本身无需额外部署后端，也不把第三方资源内置到 EXE。
+
+只有准备实现统一上架审核、作者后台、版本更新通知、评分、收藏、下载统计或自建 CDN 时，才需要增加云端 catalog 服务。本地 manifest 与运行时已经与目录 UI 分离，后续可以替换目录数据源而不改 CDP 注入层。
+
+## 窗口适配
+
+- 主内容最大宽度为 `1500px`，全屏时不会把卡片和详情文字无限拉宽。
+- 窗口宽度低于 `1080px` 时侧栏折叠为图标导航。
+- 设计器可用宽度低于 `960px` 时改为单列，预览移动到表单上方。
+- 低高度窗口取消 sticky 预览并压缩详情主图。
+- 皮肤 CSS 使用相对布局和稳定面板透明度，避免把固定像素尺寸写进 Codex 主窗口。
+
+## 本地数据
+
+```text
+%APPDATA%\Codex Skin Studio\skins\
+%APPDATA%\Codex Skin Studio\runtime-state.json
+%USERPROFILE%\.codex\pets\
+%USERPROFILE%\.codex\config.toml
+```
+
+导入过程会复制皮肤到本地库，拒绝 manifest 路径越界和符号链接。设计器 renderer 开启 `contextIsolation` 与 sandbox，不拥有 Node.js 或任意文件访问权限；文件选择、保存和 CDP 操作均通过主进程白名单 IPC。
+
+## 开发与构建
+
+要求 Node.js 20 或更高版本：
+
+```powershell
+npm install
+npm run icon:build
+npm start
+npm run build:win
+```
+
+主要模块：
+
+- [Electron 主进程](electron/main.mjs)
+- [Windows CDP 运行时](src/windows/runtime.mjs)
+- [Windows 皮肤库](src/windows/library.mjs)
+- [Petdex 服务与本地宠物库](src/windows/petdex.mjs)
+- [皮肤载荷适配](src/windows/payload.mjs)
+- [设计器界面](desktop/index.html)
+- [Windows 架构说明](docs/windows-runtime.md)
+
+开发过程中的测试文件、测试文档、测试代码与测试产物必须在验证完成后删除，具体规则见 [AGENTS.md](AGENTS.md)。

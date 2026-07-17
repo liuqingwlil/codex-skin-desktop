@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="codex-skin-token" content="__CODEX_SKIN_HUB_TOKEN__">
+    <title>Codex Skin Hub</title>
+    <link rel="stylesheet" href="/styles.css">
+  </head>
+  <body>
+    <header class="topbar">
+      <div>
+        <p class="eyebrow">LOCAL SKIN REGISTRY</p>
+        <h1>Codex Skin Hub</h1>
+      </div>
+      <div class="status" id="status" aria-live="polite">
+        <span class="status-dot"></span>
+        <span>正在读取</span>
+      </div>
+    </header>
+    <main>
+      <section class="toolbar" aria-label="皮肤操作">
+        <div class="summary"><strong id="skin-count">0</strong><span>个可用皮肤</span></div>
+        <button class="secondary-button" id="native-button" type="button" title="恢复 Codex 原生外观">
+          <span aria-hidden="true">&#x23FB;</span>
+          恢复原生
+        </button>
+      </section>
+      <div class="notice" id="notice" role="status" hidden></div>
+      <section class="skin-grid" id="skin-grid" aria-label="可用皮肤"></section>
+      <section class="empty" id="empty" hidden>
+        <h2>尚未发现皮肤</h2>
+        <p>配置中没有可用的皮肤来源。</p>
+      </section>
+    </main>
+    <template id="skin-template">
+      <article class="skin-card">
+        <div class="preview-wrap"><img class="preview" alt="" loading="lazy"></div>
+        <div class="skin-body">
+          <div class="skin-heading">
+            <div><h2 class="skin-name"></h2><p class="skin-kind"></p></div>
+            <span class="active-mark">当前</span>
+          </div>
+          <p class="skin-description"></p>
+          <button class="apply-button" type="button">应用皮肤</button>
+        </div>
+      </article>
+    </template>
+    <script src="/app.js" defer></script>
+  </body>
+</html>
