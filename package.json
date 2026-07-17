@@ -1,6 +1,6 @@
 {
   "name": "codex-skin-hub",
-  "version": "0.4.1",
+  "version": "0.5.0",
   "description": "Windows Codex skin and Petdex desktop studio with one-click switching.",
   "author": "liuqingwlil",
   "private": true,
@@ -45,7 +45,9 @@
     ],
     "win": {
       "icon": "desktop/assets/app-icon.ico",
-      "target": ["nsis"],
+      "target": [
+        "nsis"
+      ],
       "signExecutable": false
     },
     "nsis": {

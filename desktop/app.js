@@ -4,10 +4,12 @@ const ui = {
   nav: [...document.querySelectorAll(".nav-button")],
   grid: document.querySelector("#skin-grid"),
   catalogGrid: document.querySelector("#catalog-grid"),
+  toolGrid: document.querySelector("#tool-grid"),
   petGrid: document.querySelector("#pet-grid"),
   petdexGrid: document.querySelector("#petdex-grid"),
   skinTemplate: document.querySelector("#skin-card-template"),
   catalogTemplate: document.querySelector("#catalog-card-template"),
+  toolTemplate: document.querySelector("#tool-card-template"),
   petTemplate: document.querySelector("#pet-card-template"),
   petdexTemplate: document.querySelector("#petdex-card-template"),
   empty: document.querySelector("#empty-state"),
@@ -23,7 +25,7 @@ const ui = {
   confirmAction: document.querySelector("#confirm-action")
 };
 
-let appState = { skins: [], catalog: [], pets: [], petdexCatalog: [], petdexError: null, runtime: null };
+let appState = { skins: [], catalog: [], tools: [], pets: [], petdexCatalog: [], petdexError: null, runtime: null };
 let busy = false;
 let currentView = "library";
 let detailReturnView = "library";
@@ -31,6 +33,7 @@ let detailRecord = null;
 let imageSelection = null;
 let fallbackSelection = null;
 let terminalThemes = [];
+let cliThemeCatalog = [];
 let designerPosition = "right";
 let designerFit = "cover";
 let idTouched = false;
@@ -71,6 +74,7 @@ function setBusy(value) {
   if (!value && appState.runtime) {
     renderLibrary();
     renderCatalog();
+    renderTools();
     renderPets();
     renderPetdex();
   }
@@ -227,6 +231,48 @@ function renderPetdex() {
   more.textContent = `加载更多（剩余 ${Math.max(0, entries.length - petdexVisible)}）`;
 }
 
+function toolMark(category) {
+  if (/Skill/i.test(category)) return "✦";
+  if (/市场|画廊|规范/.test(category)) return "◎";
+  if (/管理|工具包/.test(category)) return "⚙";
+  if (/设计|制作|构建/.test(category)) return "◐";
+  return "⌘";
+}
+
+function toolDetail(tool) {
+  return {
+    ...tool,
+    previewUrl: "assets/app-icon.png",
+    runtime: tool.category,
+    format: "GitHub repository",
+    platforms: ["以源仓库说明为准"],
+    features: [tool.category, "独立源码仓库", "外部下载与许可说明"],
+    compatibility: "该条目是皮肤生态工具，不是可直接应用的皮肤。下载或运行前请阅读源仓库的系统要求、脚本内容和恢复说明。",
+    rights: "代码、素材和品牌许可边界以对应仓库的 LICENSE、NOTICE 与作者说明为准。"
+  };
+}
+
+function fillToolCard(card, item, detailScope, category = item.category) {
+  card.querySelector(".tool-mark").textContent = detailScope === "cli-themes" ? "CLI" : toolMark(category);
+  card.querySelector(".tool-category").textContent = category;
+  card.querySelector("h2").textContent = item.name;
+  card.querySelector(".tool-card-body > p").textContent = item.description;
+  card.querySelector(".tool-provider").textContent = item.provider;
+  card.querySelector(".detail-button").addEventListener("click", () => openDetail(detailScope === "tools" ? toolDetail(item) : item, detailScope));
+}
+
+function renderTools() {
+  const query = document.querySelector("#tool-search").value.trim().toLocaleLowerCase("zh-CN");
+  const tools = appState.tools.filter((item) => `${item.name} ${item.description} ${item.provider} ${item.category}`.toLocaleLowerCase("zh-CN").includes(query));
+  ui.toolGrid.replaceChildren();
+  document.querySelector("#tool-count").textContent = String(appState.tools.length);
+  for (const item of tools) {
+    const card = ui.toolTemplate.content.firstElementChild.cloneNode(true);
+    fillToolCard(card, item, "tools");
+    ui.toolGrid.append(card);
+  }
+}
+
 function renderTerminalThemes() {
   const grid = document.querySelector("#terminal-theme-grid");
   const template = document.querySelector("#terminal-theme-template");
@@ -246,13 +292,25 @@ function renderTerminalThemes() {
     card.querySelector("button").addEventListener("click", () => run(() => api.installTerminalTheme(theme.id), `${theme.name} 已安装到 Windows Terminal`));
     grid.append(card);
   }
+
+  const catalogGrid = document.querySelector("#cli-theme-catalog-grid");
+  catalogGrid.replaceChildren();
+  for (const item of cliThemeCatalog) {
+    const card = ui.toolTemplate.content.firstElementChild.cloneNode(true);
+    fillToolCard(card, item, "cli-themes", item.runtime);
+    catalogGrid.append(card);
+  }
 }
 
 async function refresh() {
   try {
-    [appState, terminalThemes] = await Promise.all([api.getState(), api.getTerminalThemes()]);
+    const [stateResult, terminalResult] = await Promise.all([api.getState(), api.getTerminalThemes()]);
+    appState = stateResult;
+    terminalThemes = Array.isArray(terminalResult) ? terminalResult : terminalResult.themes;
+    cliThemeCatalog = Array.isArray(terminalResult) ? [] : terminalResult.catalog;
     renderLibrary();
     renderCatalog();
+    renderTools();
     renderPets();
     renderPetdex();
     renderTerminalThemes();
@@ -268,6 +326,7 @@ async function run(action, successMessage) {
     else appState = await api.getState();
     renderLibrary();
     renderCatalog();
+    renderTools();
     renderPets();
     renderPetdex();
     if (successMessage) toast(successMessage);
@@ -382,11 +441,12 @@ async function openLink(url) {
 function openDetail(record, scope) {
   detailReturnView = scope;
   detailRecord = { scope, id: record.id };
-  const item = scope === "catalog" ? record : localDetail(record);
+  const item = ["catalog", "cli-themes", "tools"].includes(scope) ? record : localDetail(record);
   const media = document.querySelector(".detail-media");
   const image = document.querySelector("#detail-image");
   const petPreview = document.querySelector("#detail-pet-preview");
   media.classList.remove("pet-mode");
+  media.classList.toggle("tool-mode", scope === "tools");
   petPreview.hidden = true;
   media.classList.remove("failed");
   image.src = item.previewUrl;
@@ -401,7 +461,7 @@ function openDetail(record, scope) {
   document.querySelector("#detail-platforms").textContent = item.platforms.join(" · ");
   document.querySelector("#detail-compatibility").textContent = item.compatibility;
   document.querySelector("#detail-feature-title").textContent = "功能";
-  document.querySelector("#detail-compatibility-title").textContent = "Windows 适配";
+  document.querySelector("#detail-compatibility-title").textContent = scope === "cli-themes" ? "安装与版本边界" : scope === "tools" ? "使用边界" : "Windows 适配";
   document.querySelector("#detail-rights").textContent = item.rights;
   const features = document.querySelector("#detail-features");
   features.replaceChildren(...item.features.map((feature) => {
@@ -412,7 +472,10 @@ function openDetail(record, scope) {
   const actions = document.querySelector("#detail-actions");
   actions.replaceChildren();
   if (scope === "catalog") {
-    actions.append(createAction("导入已下载目录", "secondary", importSkins));
+    if (item.installMode === "studio-import") actions.append(createAction("导入已下载目录", "secondary", importSkins));
+    actions.append(createAction("查看源码", "secondary", () => openLink(item.sourceUrl)));
+    actions.append(createAction(item.installMode === "studio-import" ? "前往下载" : "下载安装包", "primary", () => openLink(item.downloadUrl)));
+  } else if (["cli-themes", "tools"].includes(scope)) {
     actions.append(createAction("查看源码", "secondary", () => openLink(item.sourceUrl)));
     actions.append(createAction("前往下载", "primary", () => openLink(item.downloadUrl)));
   } else {
@@ -660,6 +723,7 @@ document.querySelectorAll("[data-fit]").forEach((button) => button.addEventListe
 }));
 document.querySelector("#library-search").addEventListener("input", renderLibrary);
 document.querySelector("#catalog-search").addEventListener("input", renderCatalog);
+document.querySelector("#tool-search").addEventListener("input", renderTools);
 document.querySelector("#pet-search").addEventListener("input", renderPets);
 document.querySelector("#petdex-search").addEventListener("input", () => { petdexVisible = 72; renderPetdex(); });
 document.querySelector("#petdex-more").addEventListener("click", () => { petdexVisible += 72; renderPetdex(); });

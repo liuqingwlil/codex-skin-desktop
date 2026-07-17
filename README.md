@@ -10,7 +10,10 @@ Windows Codex 桌面皮肤设计器、皮肤库、Petdex 宠物目录和一键�
 - **本地皮肤库**：添加、编辑、删除、预览、应用皮肤，窗口关闭后驻留托盘并持续监控 Codex renderer reload。
 - **一键切换**：连接 Windows Codex 的本机 CDP 主窗口，应用新皮肤前清理旧皮肤，失败时回滚。
 - **恢复原生**：移除 Studio 管理的 CSS、DOM、observer 和 timer，不修改 `app.asar`、MSIX 安装目录或官方签名。
-- **GitHub 目录**：内置的只有来源元数据。每个皮肤都有独立详情、远程预览、精确源码目录和下载按钮。
+- **GitHub 皮肤目录**：只展示能够下载并实际使用的完整皮肤。每个皮肤都有独立详情、真实皮肤预览、精确源码目录和下载按钮，不再把 GitHub 仓库封面当成皮肤截图。
+- **生态工具目录**：设计器、Builder、Skill、Manager、Market、Workshop、规范与画廊统一放在“生态工具”，不会混入皮肤目录。
+- **集合展开规则**：社区市场和主题集合先解析到单个完整皮肤，再逐项展示；只有仓库或工具、没有可使用皮肤包的项目不会作为皮肤卡片出现。
+- **Dream Skin 详情**：重点收录 `Fei-Away/Codex-Dream-Skin` 的 Windows 实现、真实截图、运行要求、源码目录和独立下载入口。
 - **HeiGe 兼容**：用户下载后导入 `theme.json + hero`，转换为 Windows CSS 运行时。
 - **Builder 兼容**：用户下载后导入 `skin.json + renderer-inject.js + CSS/GIF/PNG` 增强皮肤包。
 - **Codex++ 共存**：优先复用 Codex++ 已开放的 `127.0.0.1:9229`，不启动第二个 watcher 端口。
@@ -18,14 +21,15 @@ Windows Codex 桌面皮肤设计器、皮肤库、Petdex 宠物目录和一键�
 - **宠物一键切换**：校验并下载 `pet.json + spritesheet` 到 `%USERPROFILE%\.codex\pets`，更新 Codex 桌面宠物配置后重启生效。
 - **宠物详情**：每个资源提供作者、格式、协议版本、Petdex 详情页和 Petdex GitHub 源码入口。
 - **Codex CLI 主题**：预览并安装 Windows Terminal 配色方案；Codex CLI 继承终端宿主颜色，不写入不存在的 Codex 主题配置字段。
+- **CLI 主题目录**：独立展示 TextMate 主题库、Windows Terminal 主题、实验性主题框架和 Codex CLI 源码定制项目，并明确安装与版本边界。
 
 ## Windows 安装包
 
-`v0.4.1` 提供两个 NSIS 安装包，安装向导允许选择安装目录，并自动创建桌面和开始菜单快捷方式：
+`v0.5.0` 提供两个 NSIS 安装包，安装向导允许选择安装目录，并自动创建桌面和开始菜单快捷方式：
 
 ```text
-release/Codex-Skin-Studio-0.4.1-x64-Setup.exe
-release/Codex-Skin-Studio-0.4.1-arm64-Setup.exe
+release/Codex-Skin-Studio-0.5.0-x64-Setup.exe
+release/Codex-Skin-Studio-0.5.0-arm64-Setup.exe
 ```
 
 Intel/AMD 电脑选择 `x64`，Windows on ARM 设备选择 `arm64`。安装后不需要 Node.js。首次启动时本地皮肤库为空；在“GitHub 目录”查看详情并前往源仓库下载，解压后再使用“导入”选择项目或单个皮肤包目录。
@@ -36,7 +40,7 @@ Intel/AMD 电脑选择 `x64`，Windows on ARM 设备选择 `arm64`。安装后�
 
 ## 使用流程
 
-1. 运行与系统架构对应的 `Codex-Skin-Studio-0.4.1-*-Setup.exe` 并完成安装。
+1. 运行与系统架构对应的 `Codex-Skin-Studio-0.5.0-*-Setup.exe` 并完成安装。
 2. 从“GitHub 目录”进入皮肤详情并前往下载，或进入“设计器”新建皮肤。
 3. 下载并解压后，通过“本地皮肤 → 导入”加入本地库。
 4. 点击“应用”。Builder 皮肤包含 renderer 脚本，首次应用会显示信任确认。

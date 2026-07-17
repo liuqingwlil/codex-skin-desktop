@@ -18,7 +18,7 @@ import {
 
 import { WindowsSkinLibrary } from "../src/windows/library.mjs";
 import { WindowsSkinRuntime } from "../src/windows/runtime.mjs";
-import { catalogEntries } from "../src/windows/catalog.mjs";
+import { catalogEntries, toolCatalogEntries } from "../src/windows/catalog.mjs";
 import { PetdexService } from "../src/windows/petdex.mjs";
 import { TerminalThemeService } from "../src/windows/terminal-themes.mjs";
 
@@ -32,6 +32,7 @@ protocol.registerSchemesAsPrivileged([
 ]);
 
 app.setName("Codex Skin Studio");
+app.setAppUserModelId("com.heige.codex-skin-studio");
 app.setPath("userData", join(app.getPath("appData"), "Codex Skin Studio"));
 if (!app.isPackaged) {
   app.commandLine.appendSwitch("remote-debugging-address", "127.0.0.1");
@@ -82,6 +83,7 @@ async function snapshot() {
   return {
     skins,
     catalog: catalogEntries(),
+    tools: toolCatalogEntries(),
     runtime: runtimeStatus,
     pets,
     petdexCatalog: petdexResult.catalog,
@@ -193,7 +195,7 @@ function registerIpc() {
   });
   ipcMain.handle("studio:get-terminal-themes", async (event) => {
     assertRenderer(event);
-    return terminalThemes.list();
+    return { themes: terminalThemes.list(), catalog: terminalThemes.catalog() };
   });
   ipcMain.handle("studio:install-terminal-theme", async (event, id) => {
     assertRenderer(event);
@@ -213,6 +215,7 @@ function createWindow() {
     minHeight: 620,
     show: false,
     backgroundColor: "#f3f5f3",
+    icon: join(desktopRoot, "assets", "app-icon.ico"),
     title: "Codex Skin Studio",
     titleBarStyle: "hidden",
     titleBarOverlay: { color: "#1d211f", symbolColor: "#f8faf8", height: 48 },

@@ -19,6 +19,7 @@
         <nav class="nav" aria-label="主导航">
           <button class="nav-button active" type="button" data-view="library" title="本地皮肤"><span aria-hidden="true">▦</span><b>本地皮肤</b></button>
           <button class="nav-button" type="button" data-view="catalog" title="GitHub 目录"><span aria-hidden="true">◎</span><b>GitHub 目录</b></button>
+          <button class="nav-button" type="button" data-view="tools" title="生态工具"><span aria-hidden="true">⚙</span><b>生态工具</b></button>
           <button class="nav-button" type="button" data-view="pets" title="本地宠物"><span aria-hidden="true">♙</span><b>本地宠物</b></button>
           <button class="nav-button" type="button" data-view="petdex" title="Petdex 宠物"><span aria-hidden="true">◇</span><b>Petdex 宠物</b></button>
           <button class="nav-button" type="button" data-view="designer" title="设计器"><span aria-hidden="true">◐</span><b>设计器</b></button>
@@ -61,7 +62,7 @@
           <div class="content-frame">
             <header class="view-header">
               <div><p class="eyebrow">GITHUB CATALOG</p><h1>GitHub 皮肤目录</h1></div>
-              <span class="catalog-mode"><i></i>直接连接源仓库</span>
+              <span class="catalog-mode"><i></i>完整皮肤 · 真实预览</span>
             </header>
             <div class="toolbar catalog-toolbar">
               <label class="search-box"><span aria-hidden="true">⌕</span><input id="catalog-search" type="search" placeholder="搜索名称或仓库" aria-label="搜索 GitHub 皮肤"></label>
@@ -122,7 +123,28 @@
               <button class="secondary-button" id="open-terminal-settings" type="button">打开 Windows Terminal 设置</button>
             </header>
             <p class="section-lead">Codex CLI 会继承 Windows Terminal 的颜色。安装后请在终端配置中选择对应的 Codex 配色方案。</p>
+            <div class="subsection-heading"><div><p class="eyebrow">LOCAL SCHEMES</p><h2>本机可安装配色</h2></div><span>写入 Windows Terminal</span></div>
             <div class="terminal-theme-grid" id="terminal-theme-grid"></div>
+            <section class="cli-theme-directory" aria-labelledby="cli-theme-directory-title">
+              <div class="subsection-heading"><div><p class="eyebrow">COMMUNITY SOURCES</p><h2 id="cli-theme-directory-title">在线 Codex CLI 主题项目</h2></div><span>详情 · 源码 · 下载</span></div>
+              <p class="section-lead compact-lead">这些项目包含 TextMate 主题、终端宿主配色或实验性 Codex CLI 源码框架。请先在详情页确认版本、许可证和安装边界。</p>
+              <div class="catalog-grid cli-theme-catalog-grid" id="cli-theme-catalog-grid"></div>
+            </section>
+          </div>
+        </section>
+
+        <section class="view" id="tools-view">
+          <div class="content-frame">
+            <header class="view-header">
+              <div><p class="eyebrow">ECOSYSTEM TOOLS</p><h1>皮肤生态工具</h1></div>
+              <span class="catalog-mode"><i></i>设计 · 生成 · 管理 · 分发</span>
+            </header>
+            <p class="section-lead">这里仅收录制作器、管理器、Skill、市场和规范项目。工具不会再出现在皮肤目录中。</p>
+            <div class="toolbar">
+              <label class="search-box"><span aria-hidden="true">⌕</span><input id="tool-search" type="search" placeholder="搜索工具或作者" aria-label="搜索皮肤生态工具"></label>
+              <div class="toolbar-meta"><span><strong id="tool-count">0</strong> 个工具</span></div>
+            </div>
+            <div class="tool-grid" id="tool-grid"></div>
           </div>
         </section>
 
@@ -236,6 +258,9 @@
     </template>
     <template id="terminal-theme-template">
       <article class="terminal-theme-card"><div class="terminal-preview"><div><span></span><span></span><span></span></div><code>$ codex<br><b>›</b> Build the next change<br><i>ready</i></code><div class="ansi-strip"></div></div><div class="terminal-theme-info"><h2></h2><p></p><button class="primary-button" type="button">安装到 Windows Terminal</button></div></article>
+    </template>
+    <template id="tool-card-template">
+      <article class="tool-card"><div class="tool-mark" aria-hidden="true">⚙</div><div class="tool-card-body"><span class="tool-category"></span><h2></h2><p></p><div class="tool-card-footer"><span class="tool-provider"></span><button class="secondary-button detail-button" type="button">查看详情</button></div></div></article>
     </template>
     <script src="app.js"></script>
   </body>
