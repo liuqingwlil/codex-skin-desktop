@@ -1,4 +1,7 @@
 const api = window.skinStudio;
+const i18n = window.studioI18n;
+const REPOSITORY_URL = "https://github.com/liuqingwlil/codex-skin-desktop";
+const SETTINGS_KEY = "codex-skin-studio.preferences.v1";
 const ui = {
   views: [...document.querySelectorAll(".view")],
   nav: [...document.querySelectorAll(".nav-button")],
@@ -28,7 +31,20 @@ const ui = {
   operationDetail: document.querySelector("#operation-detail"),
   operationProgress: document.querySelector("#operation-progress"),
   operationStage: document.querySelector("#operation-stage"),
-  operationPercent: document.querySelector("#operation-percent")
+  operationPercent: document.querySelector("#operation-percent"),
+  settingsDialog: document.querySelector("#settings-dialog"),
+  languageToggle: document.querySelector("#language-toggle"),
+  themeToggle: document.querySelector("#theme-toggle"),
+  themeToggleLabel: document.querySelector("#theme-toggle-label"),
+  appearanceImageName: document.querySelector("#appearance-image-name"),
+  wallpaperPreview: document.querySelector("#wallpaper-preview"),
+  removeAppearanceImage: document.querySelector("#remove-appearance-image"),
+  autoUpdateSetting: document.querySelector("#auto-update-setting"),
+  updateSummary: document.querySelector("#update-summary"),
+  currentVersion: document.querySelector("#current-version"),
+  latestVersion: document.querySelector("#latest-version"),
+  checkUpdate: document.querySelector("#check-update"),
+  downloadUpdate: document.querySelector("#download-update")
 };
 
 let appState = { skins: [], catalog: [], tools: [], pets: [], petdexCatalog: [], petdexError: null, runtime: null };
@@ -54,6 +70,12 @@ let idTouched = false;
 let pendingConfirmation = null;
 let providerFilter = "all";
 let petdexVisible = 72;
+let updateResult = null;
+let checkingUpdate = false;
+let themeAnimating = false;
+let appearanceImageState = { enabled: false, name: null, url: null };
+let preferences = loadPreferences();
+const systemTheme = window.matchMedia("(prefers-color-scheme: dark)");
 const spriteObserver = new IntersectionObserver((entries) => {
   for (const entry of entries) {
     if (!entry.isIntersecting) continue;
@@ -75,6 +97,151 @@ const PET_ACTIONS = [
   { name: "检查", key: "review", row: 8, frames: 6 }
 ];
 const PET_DIRECTIONS = ["000", "022.5", "045", "067.5", "090", "112.5", "135", "157.5", "180", "202.5", "225", "247.5", "270", "292.5", "315", "337.5"];
+
+function loadPreferences() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(SETTINGS_KEY) || "{}");
+    return {
+      language: saved.language === "en" ? "en" : "zh-CN",
+      theme: ["system", "light", "dark"].includes(saved.theme) ? saved.theme : "system",
+      autoCheckUpdates: saved.autoCheckUpdates !== false
+    };
+  } catch {
+    return { language: "zh-CN", theme: "system", autoCheckUpdates: true };
+  }
+}
+
+function savePreferences() {
+  localStorage.setItem(SETTINGS_KEY, JSON.stringify(preferences));
+}
+
+function activeTheme() {
+  return preferences.theme === "system" ? (systemTheme.matches ? "dark" : "light") : preferences.theme;
+}
+
+function applyTheme() {
+  const theme = activeTheme();
+  document.documentElement.dataset.theme = theme;
+  document.documentElement.style.colorScheme = theme;
+  ui.themeToggle.classList.toggle("is-dark", theme === "dark");
+  ui.themeToggle.setAttribute("aria-checked", String(theme === "dark"));
+  ui.themeToggle.setAttribute("aria-label", updateStatusText(theme === "dark" ? "切换到浅色主题" : "切换到深色主题", theme === "dark" ? "Switch to light theme" : "Switch to dark theme"));
+  ui.themeToggleLabel.textContent = updateStatusText(theme === "dark" ? "深色" : "浅色", theme === "dark" ? "Dark" : "Light");
+}
+
+function applyPreferences() {
+  ui.autoUpdateSetting.checked = preferences.autoCheckUpdates;
+  syncLanguageToggle();
+  applyTheme();
+  i18n.setLanguage(preferences.language);
+}
+
+function syncLanguageToggle({ animate = false } = {}) {
+  const english = preferences.language === "en";
+  ui.languageToggle.classList.toggle("is-english", english);
+  ui.languageToggle.setAttribute("aria-checked", String(english));
+  ui.languageToggle.setAttribute("aria-label", english ? "Switch to 简体中文" : "切换到 English");
+  if (animate && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    ui.languageToggle.classList.remove("is-switching");
+    void ui.languageToggle.offsetWidth;
+    ui.languageToggle.classList.add("is-switching");
+    setTimeout(() => ui.languageToggle.classList.remove("is-switching"), 520);
+  }
+}
+
+function animateThemeChange() {
+  if (themeAnimating) return;
+  const nextTheme = activeTheme() === "dark" ? "light" : "dark";
+  const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (reduceMotion) {
+    preferences.theme = nextTheme;
+    savePreferences();
+    applyTheme();
+    return;
+  }
+  themeAnimating = true;
+  ui.themeToggle.disabled = true;
+  const rect = ui.themeToggle.getBoundingClientRect();
+  const originX = rect.left + rect.width / 2;
+  const originY = rect.top + rect.height / 2;
+  const radius = Math.hypot(Math.max(originX, innerWidth - originX), Math.max(originY, innerHeight - originY));
+  const veil = document.createElement("div");
+  veil.className = `theme-transition-veil ${nextTheme}`;
+  veil.innerHTML = `<img src="assets/${nextTheme === "dark" ? "moon" : "sun"}.svg" alt="">`;
+  document.body.append(veil);
+  const expansion = veil.animate([
+    { clipPath: `circle(0 at ${originX}px ${originY}px)` },
+    { clipPath: `circle(${radius}px at ${originX}px ${originY}px)` }
+  ], { duration: 560, easing: "cubic-bezier(.22,.8,.24,1)", fill: "forwards" });
+  setTimeout(() => {
+    preferences.theme = nextTheme;
+    savePreferences();
+    applyTheme();
+  }, 280);
+  expansion.finished
+    .then(() => veil.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 190, easing: "ease-out", fill: "forwards" }).finished)
+    .finally(() => {
+      veil.remove();
+      themeAnimating = false;
+      ui.themeToggle.disabled = false;
+    });
+}
+
+function applyAppearanceImage(state) {
+  appearanceImageState = state || { enabled: false, name: null, url: null };
+  const enabled = appearanceImageState.enabled === true;
+  document.documentElement.classList.toggle("has-custom-wallpaper", enabled);
+  const previewUrl = enabled ? `${appearanceImageState.url}?v=${Date.now()}` : "";
+  document.documentElement.style.setProperty("--appearance-wallpaper", enabled ? `url(${JSON.stringify(previewUrl)})` : "none");
+  ui.wallpaperPreview.classList.toggle("has-image", enabled);
+  ui.wallpaperPreview.style.backgroundImage = enabled ? `url(${JSON.stringify(previewUrl)})` : "none";
+  ui.appearanceImageName.textContent = enabled ? appearanceImageState.name : updateStatusText("未设置图片", "No image selected");
+  ui.removeAppearanceImage.hidden = !enabled;
+}
+
+async function loadAppearanceImage() {
+  try {
+    applyAppearanceImage(await api.getAppearanceImage());
+  } catch (error) {
+    applyAppearanceImage(null);
+    toast(cleanError(error), true);
+  }
+}
+
+function updateStatusText(zh, en) {
+  return preferences.language === "en" ? en : zh;
+}
+
+function renderUpdateStatus() {
+  ui.checkUpdate.disabled = checkingUpdate;
+  document.querySelector("#open-settings").classList.toggle("is-checking", checkingUpdate);
+  ui.checkUpdate.textContent = checkingUpdate ? updateStatusText("正在检查更新", "Checking for updates") : updateStatusText("检查更新", "Check for updates");
+  ui.currentVersion.textContent = updateResult?.currentVersion ? `v${updateResult.currentVersion} · ${updateResult.architecture}` : "—";
+  ui.latestVersion.textContent = updateResult?.ok ? `v${updateResult.latestVersion}` : updateStatusText("未获取", "Not available");
+  ui.downloadUpdate.hidden = !updateResult?.ok || !updateResult.updateAvailable;
+  if (checkingUpdate) ui.updateSummary.textContent = updateStatusText("正在检查更新", "Checking for updates");
+  else if (!updateResult) ui.updateSummary.textContent = updateStatusText("尚未检查", "Not checked yet");
+  else if (!updateResult.ok) ui.updateSummary.textContent = `${updateStatusText("检查失败", "Update check failed")} · ${updateResult.error}`;
+  else if (updateResult.updateAvailable) ui.updateSummary.textContent = updateStatusText(`发现新版本 v${updateResult.latestVersion}`, `Version ${updateResult.latestVersion} is available`);
+  else ui.updateSummary.textContent = updateStatusText("已是最新版本", "You're up to date");
+}
+
+async function checkForUpdate({ silent = false } = {}) {
+  if (checkingUpdate) return;
+  checkingUpdate = true;
+  renderUpdateStatus();
+  try {
+    updateResult = await api.checkUpdate();
+    if (!silent && !updateResult.ok) toast(`${updateStatusText("更新检测失败", "Update check failed")}: ${updateResult.error}`, true);
+    if (!silent && updateResult.ok && !updateResult.updateAvailable) toast(updateStatusText("当前已是最新版本", "Codex Skin Studio is up to date"));
+  } catch (error) {
+    updateResult = { ok: false, error: cleanError(error) };
+    if (!silent) toast(updateResult.error, true);
+  } finally {
+    checkingUpdate = false;
+    renderUpdateStatus();
+  }
+}
 
 function cleanError(error) {
   return error.message.replace(/^Error invoking remote method '[^']+': /, "");
@@ -1090,8 +1257,61 @@ ui.dialog.addEventListener("close", async () => {
 // 操作进行中不允许通过 Esc 关闭进度层，避免用户误以为后台任务已经停止。
 ui.operationDialog.addEventListener("cancel", (event) => event.preventDefault());
 
+document.querySelector("#open-github").addEventListener("click", () => api.openExternal(REPOSITORY_URL));
+document.querySelector("#open-settings").addEventListener("click", () => {
+  renderUpdateStatus();
+  if (!ui.settingsDialog.open) ui.settingsDialog.showModal();
+  if (!updateResult) checkForUpdate({ silent: true });
+});
+ui.languageToggle.addEventListener("click", () => {
+  preferences.language = preferences.language === "en" ? "zh-CN" : "en";
+  savePreferences();
+  i18n.setLanguage(preferences.language);
+  syncLanguageToggle({ animate: true });
+  applyTheme();
+  applyAppearanceImage(appearanceImageState);
+  renderRuntime();
+  renderGeneratorStatus();
+  renderUpdateStatus();
+});
+ui.themeToggle.addEventListener("click", animateThemeChange);
+document.querySelector("#choose-appearance-image").addEventListener("click", async () => {
+  try {
+    const selected = await api.chooseAppearanceImage();
+    if (!selected) return;
+    applyAppearanceImage(selected);
+    toast(updateStatusText("自定义背景已应用", "Custom background applied"));
+  } catch (error) {
+    toast(cleanError(error), true);
+  }
+});
+ui.removeAppearanceImage.addEventListener("click", async () => {
+  try {
+    applyAppearanceImage(await api.removeAppearanceImage());
+    toast(updateStatusText("自定义背景已移除", "Custom background removed"));
+  } catch (error) {
+    toast(cleanError(error), true);
+  }
+});
+ui.autoUpdateSetting.addEventListener("change", () => {
+  preferences.autoCheckUpdates = ui.autoUpdateSetting.checked;
+  savePreferences();
+});
+ui.checkUpdate.addEventListener("click", () => checkForUpdate());
+ui.downloadUpdate.addEventListener("click", () => {
+  const target = updateResult?.downloadUrl || updateResult?.releaseUrl;
+  if (target) api.openExternal(target);
+});
+systemTheme.addEventListener("change", () => {
+  if (preferences.theme === "system") applyTheme();
+});
+
+applyPreferences();
+renderUpdateStatus();
+loadAppearanceImage();
 initializePetDesigner();
 resetDesigner();
 resetPetDesigner();
 refresh();
+if (preferences.autoCheckUpdates) setTimeout(() => checkForUpdate({ silent: true }), 1200);
 window.addEventListener("focus", refresh);

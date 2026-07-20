@@ -1,5 +1,5 @@
-import { readFile, stat } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { copyFile, mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { dirname, extname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { randomUUID } from "node:crypto";
 
@@ -28,10 +28,13 @@ import { PetDesignerService } from "../src/windows/pet-designer.mjs";
 const here = dirname(fileURLToPath(import.meta.url));
 const desktopRoot = join(here, "..", "desktop");
 const IMAGE_MIME = { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".gif": "image/gif" };
+const RELEASE_API = "https://api.github.com/repos/liuqingwlil/codex-skin-desktop/releases/latest";
+const MAX_RELEASE_RESPONSE = 1024 * 1024;
 
 protocol.registerSchemesAsPrivileged([
   { scheme: "skin-preview", privileges: { standard: true, secure: true, supportFetchAPI: true } },
-  { scheme: "pet-preview", privileges: { standard: true, secure: true, supportFetchAPI: true } }
+  { scheme: "pet-preview", privileges: { standard: true, secure: true, supportFetchAPI: true } },
+  { scheme: "appearance-preview", privileges: { standard: true, secure: true, supportFetchAPI: true } }
 ]);
 
 app.setName("Codex Skin Studio");
@@ -51,6 +54,7 @@ let petdex;
 let terminalThemes;
 let codexGenerator;
 let petDesigner;
+let appearanceImage = null;
 const selectedImages = new Map();
 
 function assertRenderer(event) {
@@ -94,6 +98,85 @@ async function snapshot() {
     petdexCatalog: petdexResult.catalog,
     petdexError: petdexResult.error
   };
+}
+
+function appearanceRoot() {
+  return join(app.getPath("userData"), "appearance");
+}
+
+async function clearAppearanceFiles() {
+  await Promise.all([".png", ".jpg", ".jpeg", ".webp"].map((extension) => rm(join(appearanceRoot(), `wallpaper${extension}`), { force: true })));
+}
+
+async function loadAppearanceImage() {
+  try {
+    const metadata = JSON.parse(await readFile(join(appearanceRoot(), "appearance.json"), "utf8"));
+    if (!/^wallpaper\.(?:png|jpe?g|webp)$/.test(metadata.file)) throw new Error("背景图片元数据无效");
+    const path = join(appearanceRoot(), metadata.file);
+    const info = await stat(path);
+    if (!info.isFile() || info.size > 20 * 1024 * 1024) throw new Error("背景图片无效");
+    appearanceImage = { path, name: String(metadata.name || metadata.file) };
+  } catch {
+    appearanceImage = null;
+  }
+}
+
+function appearanceState() {
+  return appearanceImage
+    ? { enabled: true, name: appearanceImage.name, url: "appearance-preview://wallpaper" }
+    : { enabled: false, name: null, url: null };
+}
+
+function compareVersions(left, right) {
+  const parts = (value) => String(value).replace(/^v/i, "").split(/[.-]/).slice(0, 3).map((item) => Number.parseInt(item, 10) || 0);
+  const leftParts = parts(left);
+  const rightParts = parts(right);
+  for (let index = 0; index < 3; index += 1) {
+    if (leftParts[index] !== rightParts[index]) return leftParts[index] - rightParts[index];
+  }
+  return 0;
+}
+
+async function checkForUpdate() {
+  const currentVersion = app.getVersion();
+  const architecture = process.arch === "arm64" ? "arm64" : "x64";
+  try {
+    // 更新请求只在主进程执行，并同时限制超时、响应体大小和最终下载域名。
+    const response = await net.fetch(RELEASE_API, {
+      headers: { Accept: "application/vnd.github+json", "User-Agent": "Codex-Skin-Studio" },
+      signal: AbortSignal.timeout(12000)
+    });
+    if (!response.ok) throw new Error(`GitHub API 返回 ${response.status}`);
+    const contentLength = Number(response.headers.get("content-length") || 0);
+    if (contentLength > MAX_RELEASE_RESPONSE) throw new Error("更新信息响应过大");
+    const bytes = Buffer.from(await response.arrayBuffer());
+    if (bytes.length > MAX_RELEASE_RESPONSE) throw new Error("更新信息响应过大");
+    const release = JSON.parse(bytes.toString("utf8"));
+    const latestVersion = String(release.tag_name || "").replace(/^v/i, "");
+    const releaseUrl = new URL(release.html_url);
+    if (!latestVersion || releaseUrl.protocol !== "https:" || releaseUrl.hostname !== "github.com") throw new Error("更新信息格式无效");
+    const architectureAsset = Array.isArray(release.assets) ? release.assets.find((asset) => {
+      const name = String(asset.name || "").toLowerCase();
+      return name.endsWith(".exe") && name.includes(architecture) && Number(asset.size || 0) <= 500 * 1024 * 1024;
+    }) : null;
+    let downloadUrl = null;
+    if (architectureAsset?.browser_download_url) {
+      const candidate = new URL(architectureAsset.browser_download_url);
+      if (candidate.protocol === "https:" && candidate.hostname === "github.com") downloadUrl = candidate.href;
+    }
+    return {
+      ok: true,
+      currentVersion,
+      latestVersion,
+      architecture,
+      updateAvailable: compareVersions(latestVersion, currentVersion) > 0,
+      releaseUrl: releaseUrl.href,
+      downloadUrl,
+      publishedAt: release.published_at || null
+    };
+  } catch (error) {
+    return { ok: false, currentVersion, architecture, error: error.message };
+  }
 }
 
 function registerIpc() {
@@ -241,6 +324,45 @@ function registerIpc() {
     await shell.openExternal(url.href);
     return true;
   });
+  ipcMain.handle("studio:check-update", async (event) => {
+    assertRenderer(event);
+    return checkForUpdate();
+  });
+  ipcMain.handle("studio:get-appearance-image", async (event) => {
+    assertRenderer(event);
+    return appearanceState();
+  });
+  ipcMain.handle("studio:choose-appearance-image", async (event) => {
+    assertRenderer(event);
+    const result = await dialog.showOpenDialog(mainWindow, {
+      title: "选择 Studio 自定义背景",
+      properties: ["openFile"],
+      filters: [{ name: "背景图片", extensions: ["png", "jpg", "jpeg", "webp"] }]
+    });
+    if (result.canceled || !result.filePaths[0]) return null;
+    const sourcePath = result.filePaths[0];
+    const info = await stat(sourcePath);
+    const extension = extname(sourcePath).toLowerCase();
+    if (!info.isFile() || info.size > 20 * 1024 * 1024 || ![".png", ".jpg", ".jpeg", ".webp"].includes(extension)) {
+      throw new Error("背景图片必须是小于 20 MB 的 PNG、JPEG 或 WebP 文件");
+    }
+    await mkdir(appearanceRoot(), { recursive: true });
+    await clearAppearanceFiles();
+    const file = `wallpaper${extension}`;
+    const targetPath = join(appearanceRoot(), file);
+    await copyFile(sourcePath, targetPath);
+    const name = sourcePath.split(/[\\/]/).pop();
+    await writeFile(join(appearanceRoot(), "appearance.json"), JSON.stringify({ file, name }, null, 2), "utf8");
+    appearanceImage = { path: targetPath, name };
+    return appearanceState();
+  });
+  ipcMain.handle("studio:remove-appearance-image", async (event) => {
+    assertRenderer(event);
+    appearanceImage = null;
+    await clearAppearanceFiles();
+    await rm(join(appearanceRoot(), "appearance.json"), { force: true });
+    return appearanceState();
+  });
   ipcMain.handle("studio:get-terminal-themes", async (event) => {
     assertRenderer(event);
     return { themes: terminalThemes.list(), catalog: terminalThemes.catalog() };
@@ -352,6 +474,7 @@ else {
       loadSkin: (id) => library.load(id)
     });
     await runtime.initialize();
+    await loadAppearanceImage();
     protocol.handle("skin-preview", async (request) => {
       try {
         const url = new URL(request.url);
@@ -366,6 +489,14 @@ else {
         const url = new URL(request.url);
         const id = decodeURIComponent(url.hostname || url.pathname.slice(1));
         return net.fetch(pathToFileURL(await petdex.previewPath(id)).href);
+      } catch (error) {
+        return new Response(error.message, { status: 404 });
+      }
+    });
+    protocol.handle("appearance-preview", async () => {
+      try {
+        if (!appearanceImage) throw new Error("未设置自定义背景");
+        return net.fetch(pathToFileURL(appearanceImage.path).href);
       } catch (error) {
         return new Response(error.message, { status: 404 });
       }
