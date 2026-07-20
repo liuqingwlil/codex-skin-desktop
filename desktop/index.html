@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: skin-preview: pet-preview: https://raw.githubusercontent.com https://assets.petdex.dev https://opengraph.githubassets.com; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: skin-preview: pet-preview: appearance-preview: https://raw.githubusercontent.com https://assets.petdex.dev https://opengraph.githubassets.com; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'">
     <title>Codex Skin Studio</title>
     <link rel="stylesheet" href="styles.css">
   </head>
@@ -34,7 +34,10 @@
           <button class="nav-button" type="button" data-view="pet-designer" title="宠物设计"><span aria-hidden="true">◎</span><b>宠物设计</b></button>
           <button class="nav-button" type="button" data-view="tools" title="生态工具"><span aria-hidden="true">⌁</span><b>生态工具</b></button>
         </nav>
-
+        <footer class="sidebar-footer" aria-label="应用链接与设置">
+          <button class="sidebar-icon github-link" id="open-github" type="button" title="打开项目仓库" aria-label="打开项目仓库"><img src="assets/github.svg" alt=""></button>
+          <button class="sidebar-icon settings-link" id="open-settings" type="button" title="打开设置" aria-label="打开设置"><img src="assets/settings.svg" alt=""></button>
+        </footer>
       </aside>
 
       <main class="main-content">
@@ -310,6 +313,24 @@
     </div>
 
     <dialog id="confirm-dialog"><form method="dialog"><h2 id="confirm-title">确认操作</h2><p id="confirm-message"></p><div class="dialog-actions"><button class="secondary-button" value="cancel">取消</button><button class="primary-button" id="confirm-action" value="confirm">确认</button></div></form></dialog>
+    <dialog class="settings-dialog" id="settings-dialog" aria-labelledby="settings-title">
+      <form method="dialog">
+        <header class="settings-header"><div><p class="eyebrow">CODEX SKIN STUDIO</p><h2 id="settings-title">设置</h2></div><button class="settings-close" value="cancel" title="关闭" aria-label="关闭">×</button></header>
+        <section class="settings-section" aria-labelledby="general-settings-title">
+          <div class="settings-section-heading"><span class="settings-mark" aria-hidden="true">Aa</span><div><h3 id="general-settings-title">常规</h3><p>调整应用的显示语言与界面外观。</p></div></div>
+          <div class="settings-row"><span><strong>语言</strong><small>Language</small></span><button class="language-toggle" id="language-toggle" type="button" role="switch" aria-checked="false" aria-label="切换到 English"><span class="language-glyphs" aria-hidden="true"><i>文</i><i>A</i><i>译</i></span><span class="language-choice chinese-choice"><b>中</b><small>简体中文</small></span><span class="language-choice english-choice"><b>EN</b><small>English</small></span></button></div>
+          <div class="settings-row"><span><strong>界面主题</strong><small>太阳与月亮</small></span><button class="celestial-toggle" id="theme-toggle" type="button" role="switch" aria-checked="false" aria-label="切换到深色主题"><span class="celestial-stars" aria-hidden="true"><i></i><i></i><i></i></span><span class="celestial-knob" aria-hidden="true"><img class="sun-symbol" src="assets/sun.svg" alt=""><img class="moon-symbol" src="assets/moon.svg" alt=""></span><strong id="theme-toggle-label">浅色</strong></button></div>
+          <div class="settings-row wallpaper-setting"><span class="wallpaper-copy"><strong>自定义背景</strong><small id="appearance-image-name">未设置图片</small></span><div class="wallpaper-picker"><button class="wallpaper-showcase" id="choose-appearance-image" type="button" title="选择自定义背景" aria-label="选择自定义背景"><span class="wallpaper-preview" id="wallpaper-preview" aria-hidden="true"><span class="wallpaper-landscape"><i class="wallpaper-sun"></i><i class="wallpaper-mountain back"></i><i class="wallpaper-mountain front"></i><i class="wallpaper-spark one"></i><i class="wallpaper-spark two"></i></span><span class="wallpaper-prompt"><img src="assets/image.svg" alt=""><span><strong>选择图片</strong><small>PNG · JPEG · WebP</small></span></span><span class="wallpaper-change">更换图片</span></span></button><button class="remove-wallpaper" id="remove-appearance-image" type="button" title="移除自定义背景" aria-label="移除自定义背景" hidden>×</button></div></div>
+        </section>
+        <section class="settings-section update-section" aria-labelledby="update-settings-title">
+          <div class="settings-section-heading"><span class="settings-mark update-mark" aria-hidden="true">↻</span><div><h3 id="update-settings-title">更新</h3><p id="update-summary">尚未检查</p></div></div>
+          <dl class="version-grid"><div><dt>当前版本</dt><dd id="current-version">—</dd></div><div><dt>最新版本</dt><dd id="latest-version">未获取</dd></div></dl>
+          <label class="toggle-row"><input id="auto-update-setting" type="checkbox"><span><strong>启动时自动检查更新</strong><small>只检查 GitHub Release，不会自动安装。</small></span></label>
+          <div class="update-actions"><button class="secondary-button" id="check-update" type="button">检查更新</button><button class="primary-button" id="download-update" type="button" hidden>下载更新</button></div>
+        </section>
+        <footer class="settings-footer"><span>偏好设置仅保存在当前 Windows 用户中。</span><button class="primary-button" value="confirm">关闭</button></footer>
+      </form>
+    </dialog>
     <dialog class="operation-dialog" id="operation-dialog" aria-labelledby="operation-title">
       <div class="operation-content">
         <div class="operation-symbol" aria-hidden="true"><span></span><span></span><span></span></div>
@@ -338,6 +359,7 @@
     <template id="tool-card-template">
       <article class="tool-card"><div class="tool-mark" aria-hidden="true">⚙</div><div class="tool-card-body"><span class="tool-category"></span><h2></h2><p></p><div class="tool-card-footer"><span class="tool-provider"></span><button class="secondary-button detail-button" type="button">查看详情</button></div></div></article>
     </template>
+    <script src="i18n.js"></script>
     <script src="app.js"></script>
   </body>
 </html>
