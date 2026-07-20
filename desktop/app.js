@@ -22,7 +22,13 @@ const ui = {
   dialog: document.querySelector("#confirm-dialog"),
   confirmTitle: document.querySelector("#confirm-title"),
   confirmMessage: document.querySelector("#confirm-message"),
-  confirmAction: document.querySelector("#confirm-action")
+  confirmAction: document.querySelector("#confirm-action"),
+  operationDialog: document.querySelector("#operation-dialog"),
+  operationTitle: document.querySelector("#operation-title"),
+  operationDetail: document.querySelector("#operation-detail"),
+  operationProgress: document.querySelector("#operation-progress"),
+  operationStage: document.querySelector("#operation-stage"),
+  operationPercent: document.querySelector("#operation-percent")
 };
 
 let appState = { skins: [], catalog: [], tools: [], pets: [], petdexCatalog: [], petdexError: null, runtime: null };
@@ -34,6 +40,14 @@ let imageSelection = null;
 let fallbackSelection = null;
 let terminalThemes = [];
 let cliThemeCatalog = [];
+let generatorStatus = { installed: false, authenticated: false, version: null };
+let generationReference = null;
+let generationActive = false;
+let petAtlasSelection = null;
+let petDesignIdTouched = false;
+let petPreviewTimer = null;
+let petActionRow = 0;
+let petActionFrame = 0;
 let designerPosition = "right";
 let designerFit = "cover";
 let idTouched = false;
@@ -48,6 +62,19 @@ const spriteObserver = new IntersectionObserver((entries) => {
     spriteObserver.unobserve(element);
   }
 }, { root: document.querySelector(".main-content"), rootMargin: "320px" });
+
+const PET_ACTIONS = [
+  { name: "待机", key: "idle", row: 0, frames: 6 },
+  { name: "向右跑", key: "running-right", row: 1, frames: 8 },
+  { name: "向左跑", key: "running-left", row: 2, frames: 8 },
+  { name: "挥手", key: "waving", row: 3, frames: 4 },
+  { name: "跳跃", key: "jumping", row: 4, frames: 5 },
+  { name: "失败", key: "failed", row: 5, frames: 8 },
+  { name: "等待", key: "waiting", row: 6, frames: 6 },
+  { name: "处理中", key: "running", row: 7, frames: 6 },
+  { name: "检查", key: "review", row: 8, frames: 6 }
+];
+const PET_DIRECTIONS = ["000", "022.5", "045", "067.5", "090", "112.5", "135", "157.5", "180", "202.5", "225", "247.5", "270", "292.5", "315", "337.5"];
 
 function cleanError(error) {
   return error.message.replace(/^Error invoking remote method '[^']+': /, "");
@@ -66,11 +93,44 @@ function showView(name, { preserveNav = false } = {}) {
   ui.views.forEach((view) => view.classList.toggle("active", view.id === `${name}-view`));
   if (!preserveNav) ui.nav.forEach((button) => button.classList.toggle("active", button.dataset.view === name));
   document.querySelector(".main-content").scrollTop = 0;
+  if (name === "pet-designer") startPetPreview();
+  else stopPetPreview();
+}
+
+// 所有耗时写操作共用同一套进度组件，避免页面各自实现不同的加载状态。
+function beginOperation({ title, detail, stage = "准备连接", indeterminate = true }) {
+  ui.operationDialog.classList.remove("failed");
+  ui.operationTitle.textContent = title;
+  ui.operationDetail.textContent = detail;
+  ui.operationStage.textContent = stage;
+  ui.operationProgress.classList.toggle("indeterminate", indeterminate);
+  ui.operationProgress.setAttribute("aria-valuenow", "8");
+  ui.operationProgress.querySelector("i").style.width = indeterminate ? "34%" : "8%";
+  ui.operationPercent.textContent = indeterminate ? "进行中" : "8%";
+  if (!ui.operationDialog.open) ui.operationDialog.showModal();
+}
+
+function updateOperation(progress, detail, stage) {
+  ui.operationProgress.classList.remove("indeterminate");
+  ui.operationProgress.setAttribute("aria-valuenow", String(progress));
+  ui.operationProgress.querySelector("i").style.width = `${progress}%`;
+  ui.operationPercent.textContent = `${progress}%`;
+  if (detail) ui.operationDetail.textContent = detail;
+  if (stage) ui.operationStage.textContent = stage;
+}
+
+async function finishOperation(ok, detail) {
+  ui.operationDialog.classList.toggle("failed", !ok);
+  updateOperation(100, detail, ok ? "完成" : "操作失败");
+  await new Promise((resolve) => setTimeout(resolve, ok ? 360 : 900));
+  if (ui.operationDialog.open) ui.operationDialog.close();
 }
 
 function setBusy(value) {
   busy = value;
-  document.querySelectorAll("button").forEach((button) => { button.disabled = value; });
+  document.querySelectorAll("button").forEach((button) => {
+    button.disabled = button.id === "cancel-generation" ? !generationActive : value;
+  });
   if (!value && appState.runtime) {
     renderLibrary();
     renderCatalog();
@@ -89,12 +149,32 @@ function renderRuntime() {
   ui.runtimeDetail.textContent = connected
     ? `127.0.0.1:${runtime.codex.port}${runtime.codex.codexPlusPlus ? " · Codex++" : ""}`
     : runtime?.codex?.installed ? "需要以本机 CDP 模式重新启动" : "请先安装 Windows Codex";
-  ui.restart.hidden = connected;
+  ui.restart.hidden = false;
+  ui.restart.textContent = connected ? "重启 Codex" : "启动 Codex";
   ui.restart.disabled = busy || !runtime?.codex?.installed;
 }
 
 function originName(origin) {
-  return origin === "heige" ? "HeiGe" : origin === "builder" ? "Builder" : "Studio";
+  return origin === "heige" ? "HeiGe" : origin === "builder" ? "Builder" : origin === "codex" ? "Codex 生成" : "Studio";
+}
+
+function renderGeneratorStatus() {
+  const dot = document.querySelector("#generator-dot");
+  const label = document.querySelector("#generator-status");
+  const ready = generatorStatus.installed && generatorStatus.authenticated;
+  dot.className = `runtime-dot${ready ? " connected" : " error"}`;
+  label.textContent = ready
+    ? generatorStatus.version || "本机 Codex 已就绪"
+    : generatorStatus.installed ? "Codex CLI 尚未登录" : "未找到 Codex CLI";
+}
+
+function setGenerationActive(value) {
+  generationActive = value;
+  const progress = document.querySelector("#generation-progress");
+  progress.hidden = !value;
+  if (value) progress.textContent = "正在生成";
+  document.querySelector("#cancel-generation").hidden = !value;
+  document.querySelector("#cancel-generation").disabled = !value;
 }
 
 function runtimeName(runtime) {
@@ -254,7 +334,7 @@ function toolDetail(tool) {
 
 function fillToolCard(card, item, detailScope, category = item.category) {
   card.querySelector(".tool-mark").textContent = detailScope === "cli-themes" ? "CLI" : toolMark(category);
-  card.querySelector(".tool-category").textContent = category;
+  card.querySelector(".tool-category").textContent = item.importLabel ? `${category} · 可导入` : category;
   card.querySelector("h2").textContent = item.name;
   card.querySelector(".tool-card-body > p").textContent = item.description;
   card.querySelector(".tool-provider").textContent = item.provider;
@@ -304,24 +384,28 @@ function renderTerminalThemes() {
 
 async function refresh() {
   try {
-    const [stateResult, terminalResult] = await Promise.all([api.getState(), api.getTerminalThemes()]);
+    const [stateResult, terminalResult, generatorResult] = await Promise.all([api.getState(), api.getTerminalThemes(), api.getCodexGeneratorStatus()]);
     appState = stateResult;
     terminalThemes = Array.isArray(terminalResult) ? terminalResult : terminalResult.themes;
     cliThemeCatalog = Array.isArray(terminalResult) ? [] : terminalResult.catalog;
+    generatorStatus = generatorResult;
     renderLibrary();
     renderCatalog();
     renderTools();
     renderPets();
     renderPetdex();
     renderTerminalThemes();
+    renderGeneratorStatus();
   } catch (error) { toast(cleanError(error), true); }
 }
 
-async function run(action, successMessage) {
+async function run(action, successMessage, operation = null) {
   if (busy) return null;
+  if (operation) beginOperation(operation);
   setBusy(true);
   try {
     const result = await action();
+    if (operation) updateOperation(76, "正在同步本地状态与 Codex 窗口", "同步状态");
     if (result?.state) appState = result.state;
     else appState = await api.getState();
     renderLibrary();
@@ -329,9 +413,11 @@ async function run(action, successMessage) {
     renderTools();
     renderPets();
     renderPetdex();
+    if (operation) await finishOperation(true, operation.successDetail || successMessage || "操作已经完成");
     if (successMessage) toast(successMessage);
     return result;
   } catch (error) {
+    if (operation) await finishOperation(false, cleanError(error));
     toast(cleanError(error), true);
     return null;
   } finally { setBusy(false); }
@@ -355,23 +441,40 @@ async function importSkins() {
   });
 }
 
+async function importCliTheme(id = null) {
+  const result = await run(() => api.importCliTheme(id));
+  if (result?.message) toast(result.message);
+  return result;
+}
+
 async function requestApply(skin) {
-  if (!appState.runtime?.codex?.connected) {
-    confirmAction("启用皮肤模式", "Codex 将关闭并重新启动，未提交的输入内容可能丢失。", async () => {
-      const restarted = await run(() => api.restartCodex(), "Codex 已进入皮肤模式");
-      if (restarted) await requestApply(skin);
-    }, "重启 Codex");
-    return;
-  }
-  if (skin.runtime === "builder-package-v1") {
-    confirmAction("应用 Builder 皮肤", "该皮肤包含本地 renderer 脚本。仅应用你信任来源的皮肤包。", () => applySkin(skin.id), "信任并应用");
-    return;
-  }
-  await applySkin(skin.id);
+  const connected = appState.runtime?.codex?.connected;
+  const builderWarning = skin.runtime === "builder-package-v1" ? "该皮肤包含本地 renderer 脚本，请确认来源可信。\n\n" : "";
+  const restartWarning = connected ? "" : "Codex 需要先重启并进入皮肤模式。未提交的输入内容可能丢失。\n\n";
+  confirmAction(
+    connected ? "应用皮肤" : "重启并应用皮肤",
+    `${builderWarning}${restartWarning}即将应用“${skin.name}”。`,
+    async () => {
+      if (!connected) {
+        const restarted = await run(() => api.restartCodex(), "Codex 已重新启动", {
+          title: "正在重启 Codex",
+          detail: "正在定位本机 Codex 并建立皮肤连接",
+          stage: "关闭旧进程"
+        });
+        if (!restarted) return;
+      }
+      await applySkin(skin.id);
+    },
+    connected ? "确认应用" : "重启并应用"
+  );
 }
 
 async function applySkin(id) {
-  const result = await run(() => api.applySkin(id), "皮肤已应用到 Codex");
+  const result = await run(() => api.applySkin(id), "皮肤已应用到 Codex", {
+    title: "正在应用皮肤",
+    detail: "正在写入皮肤样式并同步所有 Codex 窗口",
+    stage: "准备样式"
+  });
   if (result && currentView === "detail" && detailRecord?.scope === "library") {
     const updated = appState.skins.find((skin) => skin.id === id);
     if (updated) openDetail(updated, "library");
@@ -389,7 +492,11 @@ function requestPetApply(slug, installFirst, name) {
 }
 
 async function applyPet(slug, installFirst) {
-  const result = await run(() => api.applyPet(slug, installFirst), installFirst ? "宠物已下载并应用" : "宠物已应用到 Codex");
+  const result = await run(() => api.applyPet(slug, installFirst), installFirst ? "宠物已下载并应用" : "宠物已应用到 Codex", {
+    title: installFirst ? "正在下载并切换宠物" : "正在切换宠物",
+    detail: "正在更新本地宠物配置并重新启动 Codex",
+    stage: installFirst ? "下载资源" : "更新配置"
+  });
   if (result && currentView === "detail") {
     const pet = appState.pets.find((item) => item.id === slug);
     if (pet) await openPetDetail(pet, "pets");
@@ -475,7 +582,13 @@ function openDetail(record, scope) {
     if (item.installMode === "studio-import") actions.append(createAction("导入已下载目录", "secondary", importSkins));
     actions.append(createAction("查看源码", "secondary", () => openLink(item.sourceUrl)));
     actions.append(createAction(item.installMode === "studio-import" ? "前往下载" : "下载安装包", "primary", () => openLink(item.downloadUrl)));
-  } else if (["cli-themes", "tools"].includes(scope)) {
+  } else if (scope === "cli-themes") {
+    if (["tmtheme", "terminal-json"].includes(item.importMode)) {
+      actions.append(createAction(item.importLabel || "导入主题文件", "primary", () => importCliTheme(item.id)));
+    }
+    actions.append(createAction("查看源码", "secondary", () => openLink(item.sourceUrl)));
+    actions.append(createAction("下载项目", "secondary", () => openLink(item.downloadUrl)));
+  } else if (scope === "tools") {
     actions.append(createAction("查看源码", "secondary", () => openLink(item.sourceUrl)));
     actions.append(createAction("前往下载", "primary", () => openLink(item.downloadUrl)));
   } else {
@@ -552,6 +665,138 @@ function slug(value) {
   return value.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 50) || `skin-${Date.now().toString(36)}`;
 }
 
+function setAtlasCell(element, row, column) {
+  if (!petAtlasSelection) {
+    element.style.backgroundImage = "none";
+    return;
+  }
+  element.style.backgroundImage = `url(${JSON.stringify(petAtlasSelection.dataUrl)})`;
+  element.style.backgroundPosition = `${(column / 7) * 100}% ${(row / 10) * 100}%`;
+}
+
+function renderPetValidation(validation) {
+  const panel = document.querySelector("#pet-validation");
+  if (!validation) {
+    panel.innerHTML = "<p>尚未选择图集</p>";
+    return;
+  }
+  const items = [...validation.checks];
+  const failedRows = validation.rows.filter((row) => !row.ok);
+  if (failedRows.length) {
+    items.push({
+      ok: false,
+      label: "需要修复的动作行",
+      detail: failedRows.map((row) => `第 ${row.row + 1} 行${row.missing.length ? `缺少帧 ${row.missing.join("、")}` : ""}${row.occupiedUnused.length ? `，保留格 ${row.occupiedUnused.join("、")} 不透明` : ""}`).join("；")
+    });
+  }
+  const list = document.createElement("ul");
+  for (const item of items) {
+    const row = document.createElement("li");
+    row.classList.toggle("ok", item.ok);
+    const copy = document.createElement("span");
+    const title = document.createElement("strong");
+    title.textContent = item.label;
+    copy.append(title, document.createTextNode(item.detail));
+    row.append(copy);
+    list.append(row);
+  }
+  panel.replaceChildren(list);
+}
+
+function updatePetFrame() {
+  const action = PET_ACTIONS.find((item) => item.row === petActionRow) || PET_ACTIONS[0];
+  if (petActionFrame >= action.frames) petActionFrame = 0;
+  setAtlasCell(document.querySelector("#pet-action-preview"), action.row, petActionFrame);
+  document.querySelector("#pet-frame-status").textContent = petAtlasSelection ? `${action.key} · ${petActionFrame + 1}/${action.frames}` : "等待图集";
+  petActionFrame = (petActionFrame + 1) % action.frames;
+}
+
+function selectPetAction(row) {
+  petActionRow = row;
+  petActionFrame = 0;
+  const action = PET_ACTIONS.find((item) => item.row === row) || PET_ACTIONS[0];
+  document.querySelector("#pet-preview-title").textContent = `${action.name}动作`;
+  document.querySelectorAll("#pet-action-tabs button").forEach((button) => button.classList.toggle("selected", Number(button.dataset.row) === row));
+  updatePetFrame();
+}
+
+function stopPetPreview() {
+  clearInterval(petPreviewTimer);
+  petPreviewTimer = null;
+}
+
+function startPetPreview() {
+  stopPetPreview();
+  updatePetFrame();
+  petPreviewTimer = setInterval(updatePetFrame, 150);
+}
+
+function renderPetAtlas() {
+  selectPetAction(petActionRow);
+  document.querySelectorAll(".direction-sprite").forEach((element) => {
+    const index = Number(element.dataset.directionIndex);
+    setAtlasCell(element, index < 8 ? 9 : 10, index % 8);
+  });
+}
+
+function initializePetDesigner() {
+  const tabs = document.querySelector("#pet-action-tabs");
+  for (const action of PET_ACTIONS) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.dataset.row = String(action.row);
+    button.textContent = action.name;
+    button.addEventListener("click", () => selectPetAction(action.row));
+    tabs.append(button);
+  }
+  const directions = document.querySelector("#pet-direction-grid");
+  PET_DIRECTIONS.forEach((degree, index) => {
+    const cell = document.createElement("div");
+    cell.className = "direction-cell";
+    const sprite = document.createElement("div");
+    sprite.className = "direction-sprite";
+    sprite.dataset.directionIndex = String(index);
+    const label = document.createElement("span");
+    label.textContent = `${degree}°`;
+    cell.append(sprite, label);
+    directions.append(cell);
+  });
+  selectPetAction(0);
+}
+
+function resetPetDesigner() {
+  document.querySelector("#pet-design-form").reset();
+  document.querySelector("#pet-design-id").value = "";
+  document.querySelector("#pet-atlas-label").textContent = "选择 1536 × 2288 图集";
+  petAtlasSelection = null;
+  petDesignIdTouched = false;
+  petActionRow = 0;
+  petActionFrame = 0;
+  renderPetValidation(null);
+  renderPetAtlas();
+}
+
+async function savePetDesign(applyAfter) {
+  const form = document.querySelector("#pet-design-form");
+  if (!form.reportValidity()) return;
+  if (!petAtlasSelection) return toast("请选择完整的 Codex Pet v2 图集", true);
+  if (!petAtlasSelection.validation?.ok) return toast("请先修复图集校验问题", true);
+  const name = document.querySelector("#pet-design-name").value.trim();
+  const result = await run(() => api.saveCustomPet({
+    id: document.querySelector("#pet-design-id").value.trim(),
+    displayName: name,
+    author: document.querySelector("#pet-design-author").value.trim(),
+    description: document.querySelector("#pet-design-description").value.trim(),
+    atlasToken: petAtlasSelection.token,
+    applyAfter
+  }), applyAfter ? `${name} 已保存并应用到 Codex` : `${name} 已保存到本地宠物库`, applyAfter ? {
+    title: "正在保存并应用宠物",
+    detail: "正在校验动画图集、写入本地宠物库并重新启动 Codex",
+    stage: "校验图集"
+  } : null);
+  if (result) showView("pets");
+}
+
 function resetDesigner() {
   document.querySelector("#design-form").reset();
   document.querySelector("#skin-id").value = "";
@@ -566,6 +811,47 @@ function resetDesigner() {
   document.querySelectorAll("[data-fit]").forEach((button) => button.classList.toggle("selected", button.dataset.fit === "cover"));
   document.querySelector("#designer-title").textContent = "新建皮肤";
   syncPreview();
+}
+
+async function generateWithCodex(applyAfter) {
+  if (busy) return;
+  const prompt = document.querySelector("#codex-prompt");
+  if (!prompt.reportValidity()) return;
+  if (!generationReference) return toast("请选择主题背景或参考图", true);
+  if (!document.querySelector("#generation-rights").checked) return toast("请确认图片和相关素材的必要使用权", true);
+  beginOperation({
+    title: "正在生成皮肤",
+    detail: "本机 Codex 正在分析提示词与参考图",
+    stage: "构建主题方案"
+  });
+  setGenerationActive(true);
+  setBusy(true);
+  let result = null;
+  try {
+    result = await api.generateSkin({
+      prompt: prompt.value.trim(),
+      imageToken: generationReference.token,
+      confirmRights: true
+    });
+    updateOperation(78, "正在保存结构化皮肤并刷新本地库", "保存皮肤");
+    appState = result.state;
+    renderLibrary();
+    renderCatalog();
+    renderTools();
+    renderPets();
+    renderPetdex();
+    await finishOperation(true, "皮肤已经生成，可以继续微调");
+    toast("Codex 主题已生成并保存到本地皮肤库");
+  } catch (error) {
+    await finishOperation(false, cleanError(error));
+    toast(cleanError(error), true);
+  } finally {
+    setGenerationActive(false);
+    setBusy(false);
+  }
+  if (!result) return;
+  await editSkin(result.skin.id);
+  if (applyAfter) await requestApply(result.skin);
 }
 
 function designPayload() {
@@ -612,7 +898,8 @@ function syncPreview() {
   preview.style.setProperty("--p-opacity", String(value.appearance.panelOpacity / 100));
   preview.style.setProperty("--p-blur", `${value.appearance.blur}px`);
   preview.style.setProperty("--p-radius", `${value.appearance.radius}px`);
-  preview.style.backgroundImage = fallbackSelection ? `linear-gradient(rgba(255,255,255,${value.appearance.overlay / 100}), rgba(255,255,255,${Math.min(.85, (value.appearance.overlay + 20) / 100)})), url(${JSON.stringify(fallbackSelection.dataUrl)})` : "none";
+  const previewSource = fallbackSelection;
+  preview.style.backgroundImage = previewSource ? `linear-gradient(rgba(255,255,255,${value.appearance.overlay / 100}), rgba(255,255,255,${Math.min(.85, (value.appearance.overlay + 20) / 100)})), url(${JSON.stringify(previewSource.dataUrl)})` : "none";
   preview.style.backgroundPosition = `${designerPosition} center`;
   preview.style.backgroundSize = designerFit;
   document.querySelector("#mock-title").textContent = value.stage.brand || value.name || "你的新皮肤";
@@ -686,10 +973,26 @@ async function editSkin(id) {
 ui.nav.forEach((button) => button.addEventListener("click", () => showView(button.dataset.view)));
 document.querySelector("#detail-back").addEventListener("click", () => showView(detailReturnView));
 ["#new-skin", "#empty-new"].forEach((selector) => document.querySelector(selector).addEventListener("click", () => { resetDesigner(); showView("designer"); }));
+document.querySelector("#new-pet").addEventListener("click", () => { resetPetDesigner(); showView("pet-designer"); });
 document.querySelector("#empty-catalog").addEventListener("click", () => showView("catalog"));
 document.querySelector("#cancel-design").addEventListener("click", () => showView("library"));
 document.querySelector("#save-design").addEventListener("click", () => saveDesign(false));
 document.querySelector("#save-apply").addEventListener("click", () => saveDesign(true));
+document.querySelector("#generate-skin").addEventListener("click", () => generateWithCodex(false));
+document.querySelector("#generate-apply").addEventListener("click", () => generateWithCodex(true));
+document.querySelector("#cancel-generation").addEventListener("click", async () => {
+  document.querySelector("#generation-progress").textContent = "正在取消";
+  await api.cancelGeneration();
+});
+document.querySelector("#choose-generation-image").addEventListener("click", async () => {
+  const selected = await api.chooseImage("generation");
+  if (!selected) return;
+  generationReference = selected;
+  document.querySelector("#generation-image-label").textContent = selected.name;
+  const preview = document.querySelector("#generator-reference-canvas");
+  preview.classList.add("has-image");
+  preview.style.backgroundImage = `url(${JSON.stringify(selected.dataUrl)})`;
+});
 document.querySelector("#choose-image").addEventListener("click", async () => {
   const selected = await api.chooseImage("animated");
   if (!selected) return;
@@ -704,6 +1007,24 @@ document.querySelector("#choose-fallback").addEventListener("click", async () =>
   document.querySelector("#fallback-label").textContent = selected.name;
   syncPreview();
 });
+document.querySelector("#choose-pet-atlas").addEventListener("click", async () => {
+  try {
+    const selected = await api.choosePetAtlas();
+    if (!selected) return;
+    petAtlasSelection = selected;
+    document.querySelector("#pet-atlas-label").textContent = selected.name;
+    renderPetValidation(selected.validation);
+    renderPetAtlas();
+    toast(selected.validation.ok ? "宠物图集已通过 Codex Pet v2 校验" : "图集已载入，请根据校验报告修复", !selected.validation.ok);
+  } catch (error) { toast(cleanError(error), true); }
+});
+document.querySelector("#pet-design-name").addEventListener("input", (event) => {
+  if (!petDesignIdTouched) document.querySelector("#pet-design-id").value = slug(event.target.value).replace(/^skin-/, "pet-");
+});
+document.querySelector("#pet-design-id").addEventListener("input", () => { petDesignIdTouched = true; });
+document.querySelector("#reset-pet-design").addEventListener("click", resetPetDesigner);
+document.querySelector("#save-pet-design").addEventListener("click", () => savePetDesign(false));
+document.querySelector("#save-apply-pet-design").addEventListener("click", () => savePetDesign(true));
 document.querySelector("#skin-name").addEventListener("input", (event) => {
   if (!idTouched) document.querySelector("#skin-id").value = slug(event.target.value);
   syncPreview();
@@ -733,17 +1054,44 @@ document.querySelectorAll("[data-provider]").forEach((button) => button.addEvent
   renderCatalog();
 }));
 document.querySelector("#import-skins").addEventListener("click", importSkins);
-document.querySelector("#restore-native").addEventListener("click", () => run(() => api.deactivate(), "已恢复 Codex 原生外观"));
+document.querySelector("#restore-native").addEventListener("click", () => confirmAction(
+  "恢复原生外观",
+  "将移除当前应用的皮肤并恢复 Codex 原生界面。",
+  () => run(() => api.deactivate(), "已恢复 Codex 原生外观", {
+    title: "正在恢复原生外观",
+    detail: "正在清理所有 Codex 窗口中的皮肤状态",
+    stage: "移除样式"
+  }),
+  "确认恢复"
+));
 document.querySelector("#open-library").addEventListener("click", () => api.openLibrary());
 document.querySelector("#open-pet-library").addEventListener("click", () => api.openPetLibrary());
 document.querySelector("#open-terminal-settings").addEventListener("click", () => run(() => api.openTerminalSettings()));
+document.querySelector("#import-cli-theme").addEventListener("click", () => importCliTheme());
+document.querySelector("#open-cli-theme-directory").addEventListener("click", () => api.openCliThemeDirectory());
 ["#browse-petdex", "#empty-petdex"].forEach((selector) => document.querySelector(selector).addEventListener("click", () => showView("petdex")));
-ui.restart.addEventListener("click", () => confirmAction("启用皮肤模式", "Codex 将关闭并重新启动，未提交的输入内容可能丢失。", () => run(() => api.restartCodex(), "Codex 已进入皮肤模式"), "重启 Codex"));
+ui.restart.addEventListener("click", () => {
+  const connected = appState.runtime?.codex?.connected;
+  confirmAction(
+    connected ? "重启 Codex" : "启动 Codex",
+    `Codex 将关闭并重新启动${connected ? "，当前皮肤会在连接恢复后继续生效" : "并进入皮肤模式"}。未提交的输入内容可能丢失。`,
+    () => run(() => api.restartCodex(), connected ? "Codex 已重新启动" : "Codex 已进入皮肤模式", {
+      title: connected ? "正在重启 Codex" : "正在启动 Codex",
+      detail: "正在检测安装位置并等待本地连接恢复",
+      stage: "关闭旧进程"
+    }),
+    connected ? "确认重启" : "确认启动"
+  );
+});
 ui.dialog.addEventListener("close", async () => {
   if (ui.dialog.returnValue === "confirm" && pendingConfirmation) await pendingConfirmation();
   pendingConfirmation = null;
 });
+// 操作进行中不允许通过 Esc 关闭进度层，避免用户误以为后台任务已经停止。
+ui.operationDialog.addEventListener("cancel", (event) => event.preventDefault());
 
+initializePetDesigner();
 resetDesigner();
+resetPetDesigner();
 refresh();
 window.addEventListener("focus", refresh);

@@ -7,9 +7,10 @@ import { discoverTargets, validatePort } from "./cdp-client.mjs";
 
 const DEFAULT_PORTS = [9229, 9341, 9335];
 
-function powershell(script) {
+function powershell(script, extraEnv = {}) {
   const result = spawnSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", script], {
     encoding: "utf8",
+    env: { ...process.env, ...extraEnv },
     windowsHide: true,
     timeout: 15_000
   });
@@ -82,7 +83,11 @@ export async function restartCodexWithDebug({ port = 9229 } = {}) {
   validatePort(port);
   const installation = await findCodexInstallation();
   if (!installation) throw new Error("OpenAI Codex for Windows was not found");
-  powershell("Get-Process ChatGPT -ErrorAction SilentlyContinue | Stop-Process -Force");
+  // 按实际安装路径关闭 Codex，兼容 Store、独立安装以及 CODEX_WINDOWS_EXE 自定义路径。
+  powershell(
+    "$target = [IO.Path]::GetFullPath($env:CODEX_TARGET_EXE); Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -and [IO.Path]::GetFullPath($_.ExecutablePath) -eq $target } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }",
+    { CODEX_TARGET_EXE: installation.executable }
+  );
   await new Promise((resolve) => setTimeout(resolve, 800));
   const child = spawn(installation.executable, [
     `--remote-debugging-port=${port}`,

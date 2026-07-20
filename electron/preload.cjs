@@ -5,6 +5,11 @@ contextBridge.exposeInMainWorld("skinStudio", {
   chooseImage: (kind) => ipcRenderer.invoke("studio:choose-image", kind),
   saveSkin: (payload) => ipcRenderer.invoke("studio:save-skin", payload),
   editSkin: (id) => ipcRenderer.invoke("studio:edit-skin", id),
+  getCodexGeneratorStatus: () => ipcRenderer.invoke("studio:get-codex-generator-status"),
+  generateSkin: (payload) => ipcRenderer.invoke("studio:generate-skin", payload),
+  cancelGeneration: () => ipcRenderer.invoke("studio:cancel-generation"),
+  choosePetAtlas: () => ipcRenderer.invoke("studio:choose-pet-atlas"),
+  saveCustomPet: (payload) => ipcRenderer.invoke("studio:save-custom-pet", payload),
   importSkins: () => ipcRenderer.invoke("studio:import-skins"),
   applySkin: (id) => ipcRenderer.invoke("studio:apply-skin", id),
   deactivate: () => ipcRenderer.invoke("studio:deactivate"),
@@ -19,5 +24,7 @@ contextBridge.exposeInMainWorld("skinStudio", {
   openExternal: (url) => ipcRenderer.invoke("studio:open-external", url),
   getTerminalThemes: () => ipcRenderer.invoke("studio:get-terminal-themes"),
   installTerminalTheme: (id) => ipcRenderer.invoke("studio:install-terminal-theme", id),
+  importCliTheme: (id) => ipcRenderer.invoke("studio:import-cli-theme", id),
+  openCliThemeDirectory: () => ipcRenderer.invoke("studio:open-cli-theme-directory"),
   openTerminalSettings: () => ipcRenderer.invoke("studio:open-terminal-settings")
 });
