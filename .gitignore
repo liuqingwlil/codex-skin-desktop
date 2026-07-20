@@ -5,3 +5,4 @@ node_modules/
 coverage/
 artifacts/
 release/
+AGENTS.md
