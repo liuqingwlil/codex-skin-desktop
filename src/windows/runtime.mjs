@@ -92,8 +92,12 @@ export class WindowsSkinRuntime {
     return { skinId, port: endpoint.port, applied: results.length, results };
   }
 
-  async restartCodex(port = 9229) {
-    const result = await restartCodexWithDebug({ port });
+  async restartCodex(port = null) {
+    // 优先复用用户当前连接端口，避免不同安装环境被强制改回固定端口。
+    const endpoint = await findDebugEndpoint();
+    const state = await this.readState();
+    const targetPort = port ?? endpoint?.port ?? state.port ?? 9229;
+    const result = await restartCodexWithDebug({ port: targetPort });
     if (this.active) await this.tick();
     return result;
   }

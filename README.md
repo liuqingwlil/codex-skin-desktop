@@ -7,6 +7,8 @@ Windows Codex 桌面皮肤设计器、皮肤库、Petdex 宠物目录和一键�
 ## 功能
 
 - **增强舞台设计器**：分别选择动态主视觉与静态回退图，配置品牌标题、副标题、徽章文案、角色位置与缩放、舞台高度和装饰效果，生成受控 `windows-stage-v1` 皮肤。
+- **提示词生成皮肤**：作为独立创作页面，参考 `Fei-Away/Codex-Dream-Skin` 的纯背景与参考图约束，输入主题需求并选择已授权图片，通过本机 `codex exec` 生成结构化皮肤配置，自动保存到本地皮肤库后进入皮肤设计器继续编辑。
+- **直接图片设计皮肤**：作为独立创作页面，选择动态主视觉与静态回退图，再配置布局、舞台、颜色和界面质感，不与提示词生成任务共用表单。
 - **本地皮肤库**：添加、编辑、删除、预览、应用皮肤，窗口关闭后驻留托盘并持续监控 Codex renderer reload。
 - **一键切换**：连接 Windows Codex 的本机 CDP 主窗口，应用新皮肤前清理旧皮肤，失败时回滚。
 - **恢复原生**：移除 Studio 管理的 CSS、DOM、observer 和 timer，不修改 `app.asar`、MSIX 安装目录或官方签名。
@@ -20,16 +22,17 @@ Windows Codex 桌面皮肤设计器、皮肤库、Petdex 宠物目录和一键�
 - **Petdex 目录**：直接读取 `https://petdex.dev/api/manifest`，展示网站已审核发布的在线宠物资源。
 - **宠物一键切换**：校验并下载 `pet.json + spritesheet` 到 `%USERPROFILE%\.codex\pets`，更新 Codex 桌面宠物配置后重启生效。
 - **宠物详情**：每个资源提供作者、格式、协议版本、Petdex 详情页和 Petdex GitHub 源码入口。
-- **Codex CLI 主题**：预览并安装 Windows Terminal 配色方案；Codex CLI 继承终端宿主颜色，不写入不存在的 Codex 主题配置字段。
-- **CLI 主题目录**：独立展示 TextMate 主题库、Windows Terminal 主题、实验性主题框架和 Codex CLI 源码定制项目，并明确安装与版本边界。
+- **宠物设计器**：导入并校验完整的 Codex Pet v2 `8 × 11` 图集，逐项预览 9 个标准动作和 16 个观察方向，通过 `1536 × 2288` 尺寸、透明通道、动作帧和保留空格检查后，原子写入本地宠物库并可立即应用。
+- **Codex CLI 主题**：预览并安装 Windows Terminal 配色方案；导入 `.tmTheme` 到 `%USERPROFILE%\.codex\themes` 后可在 Codex CLI 中使用 `/theme` 选择。
+- **CLI 主题目录**：独立展示 TextMate 主题库、Windows Terminal 主题、实验性主题框架和 Codex CLI 源码定制项目；支持安全导入 `.tmTheme` 与 Terminal JSON，不执行第三方 PowerShell、npm 或 Rust 构建脚本。
 
 ## Windows 安装包
 
-`v0.5.0` 提供两个 NSIS 安装包，安装向导允许选择安装目录，并自动创建桌面和开始菜单快捷方式：
+`v0.5.1` 提供两个 NSIS 安装包，安装向导允许选择安装目录，并自动创建桌面和开始菜单快捷方式：
 
 ```text
-release/Codex-Skin-Studio-0.5.0-x64-Setup.exe
-release/Codex-Skin-Studio-0.5.0-arm64-Setup.exe
+release/Codex-Skin-Studio-0.5.1-x64-Setup.exe
+release/Codex-Skin-Studio-0.5.1-arm64-Setup.exe
 ```
 
 Intel/AMD 电脑选择 `x64`，Windows on ARM 设备选择 `arm64`。安装后不需要 Node.js。首次启动时本地皮肤库为空；在“GitHub 目录”查看详情并前往源仓库下载，解压后再使用“导入”选择项目或单个皮肤包目录。
@@ -40,12 +43,14 @@ Intel/AMD 电脑选择 `x64`，Windows on ARM 设备选择 `arm64`。安装后�
 
 ## 使用流程
 
-1. 运行与系统架构对应的 `Codex-Skin-Studio-0.5.0-*-Setup.exe` 并完成安装。
-2. 从“GitHub 目录”进入皮肤详情并前往下载，或进入“设计器”新建皮肤。
-3. 下载并解压后，通过“本地皮肤 → 导入”加入本地库。
-4. 点击“应用”。Builder 皮肤包含 renderer 脚本，首次应用会显示信任确认。
-5. 点击“恢复原生”移除当前皮肤。
-6. 关闭主窗口后程序留在系统托盘；从托盘菜单可重新打开、恢复原生或退出。
+1. 运行与系统架构对应的 `Codex-Skin-Studio-0.5.1-*-Setup.exe` 并完成安装。
+2. 从“GitHub 目录”进入皮肤详情并前往下载，或进入创作区的“皮肤设计器”直接添加图片新建皮肤。
+3. 需要 Codex 辅助创作时，进入独立的“Codex 生成”页面填写主题需求、选择参考图并确认素材权利，生成后再进入皮肤设计器微调。
+4. 自定义宠物从“宠物设计器”导入完整 v2 图集；单张角色图不能直接作为完整动画宠物保存。
+5. 下载并解压后，通过“本地皮肤 → 导入”加入本地库。
+6. 点击“应用”。Builder 皮肤包含 renderer 脚本，首次应用会显示信任确认。
+7. 点击“恢复原生”移除当前皮肤。
+8. 关闭主窗口后程序留在系统托盘；从托盘菜单可重新打开、恢复原生或退出。
 
 ## 是否需要云服务
 

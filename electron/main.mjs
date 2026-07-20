@@ -12,6 +12,7 @@ import {
   nativeImage,
   net,
   protocol,
+  screen,
   shell,
   Tray
 } from "electron";
@@ -21,6 +22,8 @@ import { WindowsSkinRuntime } from "../src/windows/runtime.mjs";
 import { catalogEntries, toolCatalogEntries } from "../src/windows/catalog.mjs";
 import { PetdexService } from "../src/windows/petdex.mjs";
 import { TerminalThemeService } from "../src/windows/terminal-themes.mjs";
+import { CodexSkinGenerator } from "../src/windows/codex-generator.mjs";
+import { PetDesignerService } from "../src/windows/pet-designer.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const desktopRoot = join(here, "..", "desktop");
@@ -46,6 +49,8 @@ let library;
 let runtime;
 let petdex;
 let terminalThemes;
+let codexGenerator;
+let petDesigner;
 const selectedImages = new Map();
 
 function assertRenderer(event) {
@@ -101,7 +106,7 @@ function registerIpc() {
     const result = await dialog.showOpenDialog(mainWindow, {
       title: kind === "fallback" ? "选择静态回退图" : "选择动态主视觉",
       properties: ["openFile"],
-      filters: [{ name: "图片", extensions: kind === "fallback" ? ["png", "jpg", "jpeg", "webp"] : ["png", "jpg", "jpeg", "webp", "gif"] }]
+      filters: [{ name: "图片", extensions: ["fallback", "generation"].includes(kind) ? ["png", "jpg", "jpeg", "webp"] : ["png", "jpg", "jpeg", "webp", "gif"] }]
     });
     if (result.canceled || !result.filePaths[0]) return null;
     return imageSelection(result.filePaths[0]);
@@ -121,6 +126,49 @@ function registerIpc() {
     const image = await imageSelection(editor.imagePath);
     const fallback = editor.fallbackPath ? await imageSelection(editor.fallbackPath) : image;
     return { manifest: editor.manifest, image, fallback };
+  });
+  ipcMain.handle("studio:get-codex-generator-status", async (event) => {
+    assertRenderer(event);
+    return codexGenerator.status();
+  });
+  ipcMain.handle("studio:generate-skin", async (event, payload) => {
+    assertRenderer(event);
+    if (!payload || typeof payload !== "object" || Array.isArray(payload)) throw new Error("生成配置无效");
+    if (payload.confirmRights !== true) throw new Error("请先确认你拥有参考图和相关素材的必要使用权");
+    const imagePath = selectedImages.get(payload.imageToken);
+    if (!imagePath) throw new Error("请重新选择生成参考图");
+    const plan = await codexGenerator.generate({ prompt: payload.prompt, imagePath });
+    const skin = await library.saveDesign(plan, imagePath, imagePath);
+    return { skin, plan, state: await snapshot() };
+  });
+  ipcMain.handle("studio:cancel-generation", async (event) => {
+    assertRenderer(event);
+    return codexGenerator.cancel();
+  });
+  ipcMain.handle("studio:choose-pet-atlas", async (event) => {
+    assertRenderer(event);
+    const result = await dialog.showOpenDialog(mainWindow, {
+      title: "选择 Codex Pet v2 图集",
+      properties: ["openFile"],
+      filters: [{ name: "Codex Pet v2 图集", extensions: ["png", "webp"] }]
+    });
+    if (result.canceled || !result.filePaths[0]) return null;
+    const path = result.filePaths[0];
+    const [selection, validation] = await Promise.all([imageSelection(path), petDesigner.validateAtlas(path)]);
+    return { ...selection, validation };
+  });
+  ipcMain.handle("studio:save-custom-pet", async (event, payload) => {
+    assertRenderer(event);
+    if (!payload || typeof payload !== "object" || Array.isArray(payload)) throw new Error("宠物配置无效");
+    const sourcePath = selectedImages.get(payload.atlasToken);
+    if (!sourcePath) throw new Error("请重新选择宠物图集");
+    const saved = await petDesigner.save(payload, sourcePath);
+    let restarted = null;
+    if (payload.applyAfter === true) {
+      await petdex.activate(saved.id);
+      restarted = await runtime.restartCodex();
+    }
+    return { ...saved, restarted, state: await snapshot() };
   });
   ipcMain.handle("studio:import-skins", async (event) => {
     assertRenderer(event);
@@ -151,7 +199,7 @@ function registerIpc() {
   });
   ipcMain.handle("studio:restart-codex", async (event) => {
     assertRenderer(event);
-    const result = await runtime.restartCodex(9229);
+    const result = await runtime.restartCodex();
     return { result, state: await snapshot() };
   });
   ipcMain.handle("studio:open-library", async (event) => {
@@ -177,7 +225,7 @@ function registerIpc() {
     assertRenderer(event);
     if (installFirst) await petdex.install(slug);
     const id = await petdex.activate(slug);
-    const restarted = await runtime.restartCodex(9229);
+    const restarted = await runtime.restartCodex();
     return { id, restarted, state: await snapshot() };
   });
   ipcMain.handle("studio:remove-pet", async (event, slug) => {
@@ -201,6 +249,29 @@ function registerIpc() {
     assertRenderer(event);
     return terminalThemes.install(id);
   });
+  ipcMain.handle("studio:import-cli-theme", async (event, id = null) => {
+    assertRenderer(event);
+    const mode = terminalThemes.importMode(id);
+    const result = await dialog.showOpenDialog(mainWindow, {
+      title: mode === "terminal-json" ? "导入 Windows Terminal 配色" : "导入 Codex CLI 主题",
+      properties: mode === "terminal-json" ? ["openFile"] : ["openFile", "multiSelections"],
+      filters: mode === "terminal-json"
+        ? [{ name: "Windows Terminal JSON", extensions: ["json"] }]
+        : mode === "tmtheme"
+          ? [{ name: "Codex CLI TextMate 主题", extensions: ["tmTheme"] }]
+          : [
+              { name: "支持的主题文件", extensions: ["tmTheme", "json"] },
+              { name: "Codex CLI TextMate 主题", extensions: ["tmTheme"] },
+              { name: "Windows Terminal JSON", extensions: ["json"] }
+            ]
+    });
+    if (result.canceled || !result.filePaths.length) return null;
+    return terminalThemes.importFiles(result.filePaths, mode);
+  });
+  ipcMain.handle("studio:open-cli-theme-directory", async (event) => {
+    assertRenderer(event);
+    return terminalThemes.openCodexThemeDirectory();
+  });
   ipcMain.handle("studio:open-terminal-settings", async (event) => {
     assertRenderer(event);
     return terminalThemes.openSettings();
@@ -208,17 +279,22 @@ function registerIpc() {
 }
 
 function createWindow() {
+  // 使用 Windows 工作区的 DIP 尺寸，避免高缩放屏幕把固定窗口撑出可视区域。
+  const workArea = screen.getPrimaryDisplay().workAreaSize;
+  const windowWidth = Math.min(1280, Math.max(760, workArea.width - 24));
+  const windowHeight = Math.min(820, Math.max(520, workArea.height - 24));
   mainWindow = new BrowserWindow({
-    width: 1320,
-    height: 860,
-    minWidth: 820,
-    minHeight: 620,
+    width: windowWidth,
+    height: windowHeight,
+    minWidth: Math.min(760, workArea.width),
+    minHeight: Math.min(520, workArea.height),
+    center: true,
     show: false,
-    backgroundColor: "#f3f5f3",
+    backgroundColor: "#f4f6f5",
     icon: join(desktopRoot, "assets", "app-icon.ico"),
     title: "Codex Skin Studio",
     titleBarStyle: "hidden",
-    titleBarOverlay: { color: "#1d211f", symbolColor: "#f8faf8", height: 48 },
+    titleBarOverlay: { color: "#181c1a", symbolColor: "#f8faf8", height: 48 },
     webPreferences: {
       preload: join(here, "preload.cjs"),
       contextIsolation: true,
@@ -268,7 +344,9 @@ else {
     await library.initialize();
     petdex = new PetdexService();
     await petdex.initialize();
+    petDesigner = new PetDesignerService(petdex.petRoot);
     terminalThemes = new TerminalThemeService({ shell });
+    codexGenerator = new CodexSkinGenerator();
     runtime = new WindowsSkinRuntime({
       statePath: join(userData, "runtime-state.json"),
       loadSkin: (id) => library.load(id)
@@ -300,6 +378,7 @@ else {
 
 app.on("before-quit", () => {
   quitting = true;
+  codexGenerator?.cancel();
   runtime?.dispose();
 });
 

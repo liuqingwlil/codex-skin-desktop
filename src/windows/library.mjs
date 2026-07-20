@@ -172,7 +172,7 @@ export class WindowsSkinLibrary {
       name,
       description: typeof input.description === "string" ? input.description.trim().slice(0, 240) : "",
       runtime: "windows-stage-v1",
-      origin: "studio",
+      origin: input.origin === "codex" ? "codex" : "studio",
       preview: `assets/${fallback}`,
       assets: { animatedHero: `assets/${hero}`, fallback: `assets/${fallback}` },
       stage: {

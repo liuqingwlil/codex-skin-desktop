@@ -72,7 +72,7 @@ const dreamSkinEntry = {
   repositoryUrl: "https://github.com/Fei-Away/Codex-Dream-Skin",
   sourceUrl: "https://github.com/Fei-Away/Codex-Dream-Skin/tree/main/windows",
   downloadUrl: "https://github.com/Fei-Away/Codex-Dream-Skin/archive/refs/heads/main.zip",
-  features: ["Windows 专用 CDP 运行时", "主题托盘与快捷方式", "背景导入和主题保存", "恢复官方外观", "首页与任务页分别适配"],
+  features: ["Windows 专用 CDP 运行时", "主题托盘与快捷方式", "背景导入和主题保存", "纯背景提示词与参考图指南", "恢复官方外观", "首页与任务页分别适配"],
   compatibility: "Windows 版本要求官方 Microsoft Store Codex、Node.js 22+ 和 PowerShell 5.1+，并使用源仓库自己的安装脚本。Studio 只提供详情与下载入口，不会自动执行该仓库脚本。",
   rights: "仓库未声明统一 SPDX 许可证；代码、图片、角色和品牌素材的使用边界以源仓库 README、NOTICE 与作者说明为准。"
 };
