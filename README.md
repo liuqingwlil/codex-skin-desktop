@@ -37,7 +37,7 @@ release/Codex-Skin-Studio-0.5.1-arm64-Setup.exe
 
 Intel/AMD 电脑选择 `x64`，Windows on ARM 设备选择 `arm64`。安装后不需要 Node.js。首次启动时本地皮肤库为空；在“GitHub 目录”查看详情并前往源仓库下载，解压后再使用“导入”选择项目或单个皮肤包目录。
 
-如果 Codex 没有开放 CDP，左下角会显示“等待皮肤模式”。点击“启用皮肤模式”并确认后，Studio 会关闭并以仅监听 `127.0.0.1:9229` 的调试参数重新启动 Codex。
+如果 Codex 没有开放 CDP，标题栏会显示未连接状态。点击“启动 Codex”并确认后，Studio 会按本机实际安装路径重新启动 Codex，并建立仅监听本机地址的皮肤连接。
 
 > 安装包当前未使用商业代码签名证书。Windows SmartScreen 可能显示未知发布者，但安装器不会修改 `Program Files\WindowsApps` 或 Codex 的 `app.asar`。
 
@@ -60,10 +60,11 @@ Intel/AMD 电脑选择 `x64`，Windows on ARM 设备选择 `arm64`。安装后�
 
 ## 窗口适配
 
-- 主内容最大宽度为 `1500px`，全屏时不会把卡片和详情文字无限拉宽。
-- 窗口宽度低于 `1080px` 时侧栏折叠为图标导航。
+- 主内容使用受控最大宽度，全屏时不会把卡片和详情文字无限拉宽。
+- 窗口初始尺寸与最小尺寸根据当前 Windows 工作区动态计算，适配高 DPI 和不同系统缩放比例。
+- 窗口宽度低于 `920px` 时侧栏折叠为图标导航。
 - 设计器可用宽度低于 `960px` 时改为单列，预览移动到表单上方。
-- 低高度窗口取消 sticky 预览并压缩详情主图。
+- 长页面始终保留滚动条布局空间，切换页面时内容宽度不会跳动。
 - 皮肤 CSS 使用相对布局和稳定面板透明度，避免把固定像素尺寸写进 Codex 主窗口。
 
 ## 本地数据
@@ -97,5 +98,3 @@ npm run build:win
 - [皮肤载荷适配](src/windows/payload.mjs)
 - [设计器界面](desktop/index.html)
 - [Windows 架构说明](docs/windows-runtime.md)
-
-开发过程中的测试文件、测试文档、测试代码与测试产物必须在验证完成后删除，具体规则见 [AGENTS.md](AGENTS.md)。
