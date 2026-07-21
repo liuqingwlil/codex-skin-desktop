@@ -60,10 +60,18 @@ let generatorStatus = { installed: false, authenticated: false, version: null };
 let generationReference = null;
 let generationActive = false;
 let petAtlasSelection = null;
+let petReferenceSelection = null;
+let petHatchJobId = null;
+let petHatchActive = false;
+let petHatchStyle = "auto";
+let petDesignerMode = "hatch";
+let petHatchStatus = { installed: false, authenticated: false, hatchPetInstalled: false, imagegenInstalled: false };
 let petDesignIdTouched = false;
 let petPreviewTimer = null;
 let petActionRow = 0;
 let petActionFrame = 0;
+let petPreviewMode = "motion";
+let petDirectionIndex = 0;
 let designerPosition = "right";
 let designerFit = "cover";
 let idTouched = false;
@@ -551,11 +559,12 @@ function renderTerminalThemes() {
 
 async function refresh() {
   try {
-    const [stateResult, terminalResult, generatorResult] = await Promise.all([api.getState(), api.getTerminalThemes(), api.getCodexGeneratorStatus()]);
+    const [stateResult, terminalResult, generatorResult, hatchStatusResult] = await Promise.all([api.getState(), api.getTerminalThemes(), api.getCodexGeneratorStatus(), api.getPetHatchStatus()]);
     appState = stateResult;
     terminalThemes = Array.isArray(terminalResult) ? terminalResult : terminalResult.themes;
     cliThemeCatalog = Array.isArray(terminalResult) ? [] : terminalResult.catalog;
     generatorStatus = generatorResult;
+    petHatchStatus = hatchStatusResult;
     renderLibrary();
     renderCatalog();
     renderTools();
@@ -563,6 +572,7 @@ async function refresh() {
     renderPetdex();
     renderTerminalThemes();
     renderGeneratorStatus();
+    renderPetHatchStatus();
   } catch (error) { toast(cleanError(error), true); }
 }
 
@@ -835,16 +845,21 @@ function slug(value) {
 function setAtlasCell(element, row, column) {
   if (!petAtlasSelection) {
     element.style.backgroundImage = "none";
+    element.hidden = true;
     return;
   }
+  element.hidden = false;
   element.style.backgroundImage = `url(${JSON.stringify(petAtlasSelection.dataUrl)})`;
   element.style.backgroundPosition = `${(column / 7) * 100}% ${(row / 10) * 100}%`;
 }
 
 function renderPetValidation(validation) {
   const panel = document.querySelector("#pet-validation");
+  const editorState = document.querySelector("#pet-editor-state");
   if (!validation) {
-    panel.innerHTML = "<p>尚未选择图集</p>";
+    panel.innerHTML = `<p>${petDesignerMode === "hatch" ? "等待本地 Codex 生成图集" : "尚未选择图集"}</p>`;
+    editorState.textContent = "未保存";
+    editorState.classList.remove("ready", "error");
     return;
   }
   const items = [...validation.checks];
@@ -868,13 +883,18 @@ function renderPetValidation(validation) {
     list.append(row);
   }
   panel.replaceChildren(list);
+  editorState.textContent = validation.ok ? "校验通过" : "需要修复";
+  editorState.classList.toggle("ready", validation.ok);
+  editorState.classList.toggle("error", !validation.ok);
 }
 
 function updatePetFrame() {
   const action = PET_ACTIONS.find((item) => item.row === petActionRow) || PET_ACTIONS[0];
   if (petActionFrame >= action.frames) petActionFrame = 0;
   setAtlasCell(document.querySelector("#pet-action-preview"), action.row, petActionFrame);
-  document.querySelector("#pet-frame-status").textContent = petAtlasSelection ? `${action.key} · ${petActionFrame + 1}/${action.frames}` : "等待图集";
+  document.querySelector("#pet-frame-status").textContent = petPreviewMode === "directions"
+    ? petAtlasSelection ? `${PET_DIRECTIONS[petDirectionIndex]}° · LOOK` : "等待图集"
+    : petAtlasSelection ? `${action.key} · ${petActionFrame + 1}/${action.frames}` : "等待图集";
   petActionFrame = (petActionFrame + 1) % action.frames;
 }
 
@@ -899,11 +919,146 @@ function startPetPreview() {
 }
 
 function renderPetAtlas() {
+  document.querySelector("#pet-stage-empty").hidden = Boolean(petAtlasSelection);
+  document.querySelector("#pet-direction-empty").hidden = Boolean(petAtlasSelection);
   selectPetAction(petActionRow);
   document.querySelectorAll(".direction-sprite").forEach((element) => {
     const index = Number(element.dataset.directionIndex);
     setAtlasCell(element, index < 8 ? 9 : 10, index % 8);
   });
+  selectPetDirection(petDirectionIndex);
+}
+
+function setPetPreviewMode(mode) {
+  if (!["motion", "directions"].includes(mode)) return;
+  petPreviewMode = mode;
+  document.querySelectorAll("[data-pet-preview]").forEach((button) => {
+    const selected = button.dataset.petPreview === mode;
+    button.classList.toggle("selected", selected);
+    button.setAttribute("aria-selected", String(selected));
+  });
+  document.querySelector("#pet-motion-view").hidden = mode !== "motion";
+  document.querySelector("#pet-direction-view").hidden = mode !== "directions";
+  if (mode === "directions") selectPetDirection(petDirectionIndex);
+  else selectPetAction(petActionRow);
+  updatePetFrame();
+}
+
+function selectPetDirection(index) {
+  petDirectionIndex = Math.max(0, Math.min(Number(index) || 0, PET_DIRECTIONS.length - 1));
+  const row = petDirectionIndex < 8 ? 9 : 10;
+  const column = petDirectionIndex % 8;
+  setAtlasCell(document.querySelector("#pet-direction-focus-sprite"), row, column);
+  document.querySelector("#pet-direction-focus-label").textContent = `${PET_DIRECTIONS[petDirectionIndex]}°`;
+  document.querySelectorAll(".direction-cell").forEach((button) => button.classList.toggle("selected", Number(button.dataset.directionIndex) === petDirectionIndex));
+  if (petPreviewMode === "directions") {
+    document.querySelector("#pet-preview-title").textContent = "方向预览";
+    document.querySelector("#pet-frame-status").textContent = petAtlasSelection ? `${PET_DIRECTIONS[petDirectionIndex]}° · LOOK` : "等待图集";
+  }
+}
+
+function renderPetHatchStatus() {
+  const panel = document.querySelector("#pet-hatch-status");
+  const ready = petHatchStatus.installed && petHatchStatus.authenticated && petHatchStatus.hatchPetInstalled && petHatchStatus.imagegenInstalled;
+  panel.classList.toggle("ready", ready);
+  panel.classList.toggle("error", !ready && (petHatchStatus.installed || petHatchStatus.error));
+  const title = panel.querySelector("strong");
+  const detail = panel.querySelector("small");
+  if (ready) {
+    title.textContent = updateStatusText("本地 Codex 已就绪", "Local Codex is ready");
+    detail.textContent = `${petHatchStatus.version || "Codex CLI"} · ${updateStatusText("hatch-pet 已安装", "hatch-pet installed")}`;
+  } else if (!petHatchStatus.installed) {
+    title.textContent = updateStatusText("未找到本地 Codex", "Local Codex was not found");
+    detail.textContent = petHatchStatus.error || updateStatusText("请先安装 Codex Windows 应用", "Install the Codex Windows app first");
+  } else if (!petHatchStatus.authenticated) {
+    title.textContent = updateStatusText("本地 Codex 尚未登录", "Local Codex is not signed in");
+    detail.textContent = updateStatusText("请先在 Codex 中完成登录，不需要在 Studio 输入密钥", "Sign in through Codex first; Studio never asks for your key");
+  } else {
+    title.textContent = updateStatusText("缺少宠物生成 Skill", "Pet generation skills are missing");
+    detail.textContent = updateStatusText("需要 hatch-pet 与 imagegen Skill", "hatch-pet and imagegen are required");
+  }
+  syncPetDesignerControls();
+}
+
+function setPetDesignerMode(mode) {
+  if (petHatchActive || !["hatch", "import"].includes(mode)) return;
+  petDesignerMode = mode;
+  document.querySelectorAll("[data-pet-mode]").forEach((button) => {
+    const selected = button.dataset.petMode === mode;
+    button.classList.toggle("selected", selected);
+    button.setAttribute("aria-selected", String(selected));
+  });
+  document.querySelector("#pet-hatch-panel").hidden = mode !== "hatch";
+  document.querySelector("#pet-import-panel").hidden = mode !== "import";
+  renderPetValidation(petAtlasSelection?.validation || null);
+  syncPetDesignerControls();
+}
+
+function syncPetDesignerControls() {
+  const ready = petHatchStatus.installed && petHatchStatus.authenticated && petHatchStatus.hatchPetInstalled && petHatchStatus.imagegenInstalled;
+  document.querySelectorAll("[data-pet-mode]").forEach((button) => { button.disabled = petHatchActive; });
+  document.querySelector("#choose-pet-reference").disabled = petHatchActive;
+  document.querySelector("#start-pet-hatch").disabled = petHatchActive || !ready;
+  document.querySelector("#cancel-pet-hatch").hidden = !petHatchActive;
+  document.querySelector("#reset-pet-design").disabled = petHatchActive;
+  const canSave = !petHatchActive && Boolean(petAtlasSelection?.validation?.ok);
+  document.querySelector("#save-pet-design").disabled = !canSave;
+  document.querySelector("#save-apply-pet-design").disabled = !canSave;
+}
+
+function updatePetHatchProgress({ progress = 0, step = 1, stage = "准备角色", detail = "正在启动本地 Codex" }) {
+  const panel = document.querySelector("#pet-hatch-progress");
+  panel.hidden = false;
+  panel.querySelector(".pet-hatch-track i").style.width = `${Math.max(0, Math.min(progress, 100))}%`;
+  document.querySelector("#pet-hatch-stage").textContent = stage;
+  document.querySelector("#pet-hatch-percent").textContent = `${progress}%`;
+  document.querySelector("#pet-hatch-detail").textContent = detail;
+  panel.querySelectorAll("li").forEach((item, index) => {
+    item.classList.toggle("done", index + 1 < step || progress === 100);
+    item.classList.toggle("active", index + 1 === step && progress < 100);
+  });
+}
+
+async function startPetHatch() {
+  if (petHatchActive) return;
+  const nameInput = document.querySelector("#pet-design-name");
+  if (!nameInput.reportValidity()) return;
+  if (!petReferenceSelection) return toast("请先选择一张角色参考图", true);
+  if (!document.querySelector("#pet-hatch-rights").checked) return toast("请确认参考图和相关素材的必要使用权", true);
+  if (!(petHatchStatus.installed && petHatchStatus.authenticated && petHatchStatus.hatchPetInstalled && petHatchStatus.imagegenInstalled)) {
+    return toast("本地 Codex 或宠物生成 Skill 尚未就绪", true);
+  }
+  if (petHatchJobId) await api.discardPetHatch(petHatchJobId).catch(() => {});
+  petHatchJobId = null;
+  petAtlasSelection = null;
+  petHatchActive = true;
+  updatePetHatchProgress({ progress: 2, step: 1, stage: "准备角色", detail: "正在把参考图交给本地 Codex" });
+  renderPetAtlas();
+  renderPetValidation(null);
+  syncPetDesignerControls();
+  try {
+    const result = await api.startPetHatch({
+      imageToken: petReferenceSelection.token,
+      name: nameInput.value.trim(),
+      description: document.querySelector("#pet-design-description").value.trim(),
+      style: petHatchStyle,
+      notes: document.querySelector("#pet-hatch-notes").value.trim(),
+      confirmRights: true
+    });
+    petHatchJobId = result.jobId;
+    petAtlasSelection = result.atlas;
+    document.querySelector("#pet-atlas-label").textContent = result.atlas.name;
+    renderPetValidation(result.atlas.validation);
+    renderPetAtlas();
+    updatePetHatchProgress({ progress: 100, step: 4, stage: "孵化完成", detail: "完整 Pet v2 图集已通过校验，请在右侧预览后保存" });
+    toast("宠物孵化完成，确认预览后再保存到本地宠物库");
+  } catch (error) {
+    document.querySelector("#pet-hatch-detail").textContent = cleanError(error);
+    toast(cleanError(error), true);
+  } finally {
+    petHatchActive = false;
+    syncPetDesignerControls();
+  }
 }
 
 function initializePetDesigner() {
@@ -918,29 +1073,54 @@ function initializePetDesigner() {
   }
   const directions = document.querySelector("#pet-direction-grid");
   PET_DIRECTIONS.forEach((degree, index) => {
-    const cell = document.createElement("div");
+    const cell = document.createElement("button");
     cell.className = "direction-cell";
+    cell.type = "button";
+    cell.dataset.directionIndex = String(index);
+    cell.title = `${degree}°`;
     const sprite = document.createElement("div");
     sprite.className = "direction-sprite";
     sprite.dataset.directionIndex = String(index);
     const label = document.createElement("span");
     label.textContent = `${degree}°`;
     cell.append(sprite, label);
+    cell.addEventListener("click", () => selectPetDirection(index));
     directions.append(cell);
   });
   selectPetAction(0);
+  setPetPreviewMode("motion");
 }
 
 function resetPetDesigner() {
+  const previousJobId = petHatchJobId;
   document.querySelector("#pet-design-form").reset();
   document.querySelector("#pet-design-id").value = "";
   document.querySelector("#pet-atlas-label").textContent = "选择 1536 × 2288 图集";
   petAtlasSelection = null;
+  petReferenceSelection = null;
+  petHatchJobId = null;
+  petHatchStyle = "auto";
   petDesignIdTouched = false;
   petActionRow = 0;
   petActionFrame = 0;
+  petDirectionIndex = 0;
   renderPetValidation(null);
   renderPetAtlas();
+  document.querySelector("#pet-reference-label").textContent = "选择一张角色图";
+  const thumb = document.querySelector("#pet-reference-thumb");
+  thumb.classList.remove("has-image");
+  thumb.style.backgroundImage = "none";
+  thumb.textContent = "＋";
+  document.querySelectorAll("[data-pet-style]").forEach((button) => {
+    const selected = button.dataset.petStyle === "auto";
+    button.classList.toggle("selected", selected);
+    button.setAttribute("aria-checked", String(selected));
+  });
+  document.querySelector("#pet-hatch-progress").hidden = true;
+  setPetDesignerMode("hatch");
+  setPetPreviewMode("motion");
+  syncPetDesignerControls();
+  if (previousJobId) api.discardPetHatch(previousJobId).catch(() => {});
 }
 
 async function savePetDesign(applyAfter) {
@@ -955,13 +1135,18 @@ async function savePetDesign(applyAfter) {
     author: document.querySelector("#pet-design-author").value.trim(),
     description: document.querySelector("#pet-design-description").value.trim(),
     atlasToken: petAtlasSelection.token,
+    hatchJobId: petHatchJobId,
     applyAfter
   }), applyAfter ? `${name} 已保存并应用到 Codex` : `${name} 已保存到本地宠物库`, applyAfter ? {
     title: "正在保存并应用宠物",
     detail: "正在校验动画图集、写入本地宠物库并重新启动 Codex",
     stage: "校验图集"
   } : null);
-  if (result) showView("pets");
+  if (result) {
+    petHatchJobId = null;
+    resetPetDesigner();
+    showView("pets");
+  }
 }
 
 function resetDesigner() {
@@ -1178,6 +1363,8 @@ document.querySelector("#choose-pet-atlas").addEventListener("click", async () =
   try {
     const selected = await api.choosePetAtlas();
     if (!selected) return;
+    if (petHatchJobId) await api.discardPetHatch(petHatchJobId).catch(() => {});
+    petHatchJobId = null;
     petAtlasSelection = selected;
     document.querySelector("#pet-atlas-label").textContent = selected.name;
     renderPetValidation(selected.validation);
@@ -1185,10 +1372,42 @@ document.querySelector("#choose-pet-atlas").addEventListener("click", async () =
     toast(selected.validation.ok ? "宠物图集已通过 Codex Pet v2 校验" : "图集已载入，请根据校验报告修复", !selected.validation.ok);
   } catch (error) { toast(cleanError(error), true); }
 });
+document.querySelectorAll("[data-pet-mode]").forEach((button) => button.addEventListener("click", () => setPetDesignerMode(button.dataset.petMode)));
+document.querySelectorAll("[data-pet-preview]").forEach((button) => button.addEventListener("click", () => setPetPreviewMode(button.dataset.petPreview)));
+document.querySelector("#choose-pet-reference").addEventListener("click", async () => {
+  try {
+    const selected = await api.choosePetReference();
+    if (!selected) return;
+    petReferenceSelection = selected;
+    document.querySelector("#pet-reference-label").textContent = selected.name;
+    const thumb = document.querySelector("#pet-reference-thumb");
+    thumb.classList.add("has-image");
+    thumb.style.backgroundImage = `url(${JSON.stringify(selected.dataUrl)})`;
+    thumb.textContent = "";
+  } catch (error) { toast(cleanError(error), true); }
+});
+document.querySelectorAll("[data-pet-style]").forEach((button) => button.addEventListener("click", () => {
+  petHatchStyle = button.dataset.petStyle;
+  document.querySelectorAll("[data-pet-style]").forEach((item) => {
+    const selected = item === button;
+    item.classList.toggle("selected", selected);
+    item.setAttribute("aria-checked", String(selected));
+  });
+}));
+document.querySelector("#start-pet-hatch").addEventListener("click", startPetHatch);
+document.querySelector("#cancel-pet-hatch").addEventListener("click", async () => {
+  document.querySelector("#pet-hatch-detail").textContent = "正在取消本地 Codex 任务";
+  await api.cancelPetHatch();
+});
 document.querySelector("#pet-design-name").addEventListener("input", (event) => {
   if (!petDesignIdTouched) document.querySelector("#pet-design-id").value = slug(event.target.value).replace(/^skin-/, "pet-");
 });
 document.querySelector("#pet-design-id").addEventListener("input", () => { petDesignIdTouched = true; });
+document.querySelector("#pet-design-form").addEventListener("input", () => {
+  const state = document.querySelector("#pet-editor-state");
+  state.textContent = "未保存";
+  state.classList.remove("ready", "error");
+});
 document.querySelector("#reset-pet-design").addEventListener("click", resetPetDesigner);
 document.querySelector("#save-pet-design").addEventListener("click", () => savePetDesign(false));
 document.querySelector("#save-apply-pet-design").addEventListener("click", () => savePetDesign(true));
@@ -1272,6 +1491,7 @@ ui.languageToggle.addEventListener("click", () => {
   applyAppearanceImage(appearanceImageState);
   renderRuntime();
   renderGeneratorStatus();
+  renderPetHatchStatus();
   renderUpdateStatus();
 });
 ui.themeToggle.addEventListener("click", animateThemeChange);
@@ -1310,6 +1530,9 @@ applyPreferences();
 renderUpdateStatus();
 loadAppearanceImage();
 initializePetDesigner();
+api.onPetHatchProgress((progress) => {
+  if (petHatchActive) updatePetHatchProgress(progress);
+});
 resetDesigner();
 resetPetDesigner();
 refresh();

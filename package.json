@@ -1,6 +1,6 @@
 {
   "name": "codex-skin-hub",
-  "version": "0.5.2",
+  "version": "0.5.3",
   "description": "Windows Codex skin and Petdex desktop studio with one-click switching.",
   "author": "liuqingwlil",
   "private": true,
@@ -13,7 +13,7 @@
     "start": "electron .",
     "dev": "electron .",
     "serve": "node src/cli.mjs serve --open",
-    "check": "node --check src/cli.mjs && node --check src/server.mjs && node --check electron/main.mjs && node --check desktop/app.js && node --check src/windows/runtime.mjs && node --check src/windows/petdex.mjs && node --check src/windows/pet-designer.mjs && node --check src/windows/library.mjs && node --check src/windows/payload.mjs && node --check src/windows/catalog.mjs && node --check src/windows/terminal-themes.mjs && node --check src/windows/codex-generator.mjs",
+    "check": "node --check src/cli.mjs && node --check src/server.mjs && node --check electron/main.mjs && node --check desktop/i18n.js && node --check desktop/app.js && node --check src/windows/runtime.mjs && node --check src/windows/petdex.mjs && node --check src/windows/pet-designer.mjs && node --check src/windows/pet-hatch-generator.mjs && node --check src/windows/codex-cli.mjs && node --check src/windows/library.mjs && node --check src/windows/payload.mjs && node --check src/windows/catalog.mjs && node --check src/windows/terminal-themes.mjs && node --check src/windows/codex-generator.mjs",
     "icon:build": "node scripts/build-icon.cjs",
     "build:win": "npm run build:win:x64 && npm run build:win:arm64",
     "build:win:x64": "electron-builder --win nsis --x64",

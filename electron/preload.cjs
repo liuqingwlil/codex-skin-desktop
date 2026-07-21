@@ -9,6 +9,16 @@ contextBridge.exposeInMainWorld("skinStudio", {
   generateSkin: (payload) => ipcRenderer.invoke("studio:generate-skin", payload),
   cancelGeneration: () => ipcRenderer.invoke("studio:cancel-generation"),
   choosePetAtlas: () => ipcRenderer.invoke("studio:choose-pet-atlas"),
+  getPetHatchStatus: () => ipcRenderer.invoke("studio:get-pet-hatch-status"),
+  choosePetReference: () => ipcRenderer.invoke("studio:choose-pet-reference"),
+  startPetHatch: (payload) => ipcRenderer.invoke("studio:start-pet-hatch", payload),
+  cancelPetHatch: () => ipcRenderer.invoke("studio:cancel-pet-hatch"),
+  discardPetHatch: (jobId) => ipcRenderer.invoke("studio:discard-pet-hatch", jobId),
+  onPetHatchProgress: (listener) => {
+    const handler = (_event, progress) => listener(progress);
+    ipcRenderer.on("studio:pet-hatch-progress", handler);
+    return () => ipcRenderer.removeListener("studio:pet-hatch-progress", handler);
+  },
   saveCustomPet: (payload) => ipcRenderer.invoke("studio:save-custom-pet", payload),
   importSkins: () => ipcRenderer.invoke("studio:import-skins"),
   applySkin: (id) => ipcRenderer.invoke("studio:apply-skin", id),

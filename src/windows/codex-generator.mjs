@@ -1,11 +1,11 @@
-import { spawn } from "node:child_process";
 import { copyFile, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { basename, dirname, extname, join } from "node:path";
+import { basename, extname, join } from "node:path";
+
+import { findCodexCommand, getCodexStatus, runCodexProcess, terminateProcessTree } from "./codex-cli.mjs";
 
 const IMAGE_EXTENSIONS = new Set([".png", ".jpg", ".jpeg", ".webp"]);
 const MAX_IMAGE_SIZE = 40 * 1024 * 1024;
-const MAX_OUTPUT_SIZE = 2 * 1024 * 1024;
 const GENERATION_TIMEOUT = 8 * 60 * 1000;
 
 const outputSchema = {
@@ -58,97 +58,6 @@ const outputSchema = {
   }
 };
 
-function safeError(value) {
-  return String(value || "")
-    .replace(/(?:sk|gh[opusr])_[A-Za-z0-9_-]+/g, "[REDACTED]")
-    .split(/\r?\n/)
-    .filter(Boolean)
-    .slice(-8)
-    .join("\n")
-    .slice(0, 1600);
-}
-
-function terminateProcess(child) {
-  if (!child || child.killed) return;
-  if (process.platform === "win32" && child.pid) {
-    const killer = spawn("taskkill.exe", ["/pid", String(child.pid), "/T", "/F"], { windowsHide: true, stdio: "ignore" });
-    killer.unref();
-  } else child.kill();
-}
-
-function runProcess(executable, args, { cwd, input = null, timeout = 15_000, onSpawn } = {}) {
-  return new Promise((resolve, reject) => {
-    const child = spawn(executable, args, { cwd, windowsHide: true, shell: false, stdio: ["pipe", "pipe", "pipe"] });
-    onSpawn?.(child);
-    const stdout = [];
-    const stderr = [];
-    let outputSize = 0;
-    let settled = false;
-    let timer;
-    const fail = (error, terminate = false) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      if (terminate) terminateProcess(child);
-      reject(error);
-    };
-    const collect = (target) => (chunk) => {
-      outputSize += chunk.length;
-      if (outputSize > MAX_OUTPUT_SIZE) {
-        fail(new Error("Codex 输出超过安全限制"), true);
-        return;
-      }
-      target.push(chunk);
-    };
-    child.stdout.on("data", collect(stdout));
-    child.stderr.on("data", collect(stderr));
-    child.once("error", (error) => fail(error));
-    timer = setTimeout(() => fail(new Error("Codex 生成超时，请缩短提示词后重试"), true), timeout);
-    child.once("close", (code, signal) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      const result = {
-        code,
-        signal,
-        stdout: Buffer.concat(stdout).toString("utf8"),
-        stderr: Buffer.concat(stderr).toString("utf8")
-      };
-      if (code === 0) resolve(result);
-      else reject(Object.assign(new Error(safeError(result.stderr) || `Codex 退出码 ${code}`), { code, signal }));
-    });
-    if (input === null) child.stdin.end();
-    else child.stdin.end(input, "utf8");
-  });
-}
-
-async function whereCandidates(name) {
-  try {
-    const result = await runProcess("where.exe", [name]);
-    return result.stdout.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
-  } catch { return []; }
-}
-
-async function findCodexCommand() {
-  if (process.env.CODEX_CLI_PATH) return { executable: process.env.CODEX_CLI_PATH, prefix: [] };
-  for (const commandPath of await whereCandidates("codex.cmd")) {
-    const nodePath = join(dirname(commandPath), "node.exe");
-    const scriptPath = join(dirname(commandPath), "node_modules", "@openai", "codex", "bin", "codex.js");
-    try {
-      await Promise.all([stat(nodePath), stat(scriptPath)]);
-      await runProcess(nodePath, [scriptPath, "--version"]);
-      return { executable: nodePath, prefix: [scriptPath] };
-    } catch { /* try the next command */ }
-  }
-  for (const executable of await whereCandidates("codex.exe")) {
-    try {
-      await runProcess(executable, ["--version"]);
-      return { executable, prefix: [] };
-    } catch { /* Store package files may be discoverable but not directly executable. */ }
-  }
-  throw new Error("未找到本机 Codex CLI，请先安装或更新 Codex Windows 应用");
-}
-
 function generationPrompt(userPrompt) {
   return `你是 Codex Skin Studio 的本地主题规划器。参考附加图片和用户需求，返回一份符合输出 Schema 的 Windows 皮肤配置。
 
@@ -180,24 +89,13 @@ export class CodexSkinGenerator {
   }
 
   async status() {
-    try {
-      const command = await this.resolveCommand();
-      const version = (await runProcess(command.executable, [...command.prefix, "--version"])).stdout.trim().slice(0, 120);
-      let authenticated = false;
-      try {
-        await runProcess(command.executable, [...command.prefix, "login", "status"]);
-        authenticated = true;
-      } catch { /* not logged in */ }
-      return { installed: true, authenticated, version };
-    } catch (error) {
-      return { installed: false, authenticated: false, version: null, error: error.message };
-    }
+    return getCodexStatus(() => this.resolveCommand());
   }
 
   cancel() {
     if (!this.child) return false;
     this.cancelled = true;
-    terminateProcess(this.child);
+    terminateProcessTree(this.child);
     return true;
   }
 
@@ -223,7 +121,7 @@ export class CodexSkinGenerator {
         copyFile(imagePath, referencePath),
         writeFile(schemaPath, `${JSON.stringify(outputSchema, null, 2)}\n`, "utf8")
       ]);
-      await runProcess(command.executable, [...command.prefix,
+      await runCodexProcess(command.executable, [...command.prefix,
         "--ask-for-approval", "never",
         "exec",
         "--ephemeral",

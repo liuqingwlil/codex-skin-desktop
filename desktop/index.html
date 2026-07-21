@@ -280,31 +280,81 @@
 
         <section class="view" id="pet-designer-view">
           <div class="content-frame creator-frame">
-            <header class="view-header">
+            <header class="view-header pet-designer-heading">
               <div><p class="eyebrow">CODEX PET V2</p><h1>宠物设计器</h1></div>
-              <div class="header-actions"><button class="secondary-button" id="reset-pet-design" type="button">重置</button><button class="secondary-button" id="save-pet-design" type="button">保存宠物</button><button class="primary-button" id="save-apply-pet-design" type="button">保存并应用</button></div>
+              <span class="pet-workspace-badge"><i></i>本地创作工作区</span>
             </header>
-            <p class="section-lead">导入完整的 8 × 11 动画图集，自定义宠物资料，并检查 9 个标准动作和 16 个观察方向。未通过 v2 结构校验的图集不会写入本地宠物库。</p>
+            <div class="pet-command-bar">
+              <div class="pet-mode-tabs" role="tablist" aria-label="宠物设计方式">
+                <button class="selected" id="pet-mode-hatch" type="button" role="tab" aria-selected="true" data-pet-mode="hatch"><span aria-hidden="true">✦</span><strong>单图孵化</strong></button>
+                <button id="pet-mode-import" type="button" role="tab" aria-selected="false" data-pet-mode="import"><span aria-hidden="true">▦</span><strong>导入图集</strong></button>
+              </div>
+              <div class="pet-command-actions"><button class="icon-command" id="reset-pet-design" type="button" title="重置" aria-label="重置">↺</button><button class="secondary-button" id="save-pet-design" type="button">保存</button><button class="primary-button" id="save-apply-pet-design" type="button">保存并应用</button></div>
+            </div>
             <div class="pet-designer-layout">
               <form class="control-panel" id="pet-design-form">
-                <fieldset>
-                  <legend>宠物信息</legend>
-                  <label>名称<input id="pet-design-name" maxlength="100" required placeholder="例如：霓虹助手"></label>
-                  <label>ID<input id="pet-design-id" maxlength="64" pattern="[a-z0-9]+(?:-[a-z0-9]+)*" required placeholder="neon-helper"></label>
+                <div class="pet-panel-heading"><span><strong>编辑面板</strong><small>PET PROFILE</small></span><i id="pet-editor-state">未保存</i></div>
+                <fieldset class="pet-profile-section">
+                  <legend><span>01</span>宠物档案</legend>
+                  <div class="pet-field-grid">
+                    <label>名称<input id="pet-design-name" maxlength="100" required placeholder="例如：霓虹助手"></label>
+                    <label>ID<input id="pet-design-id" maxlength="64" pattern="[a-z0-9]+(?:-[a-z0-9]+)*" required placeholder="neon-helper"></label>
+                  </div>
                   <label>作者<input id="pet-design-author" maxlength="100" placeholder="本机创作"></label>
-                  <label>说明<textarea id="pet-design-description" maxlength="500" rows="3"></textarea></label>
+                  <label>说明<textarea id="pet-design-description" maxlength="500" rows="2" placeholder="一句话描述宠物的性格和外观"></textarea></label>
                 </fieldset>
-                <fieldset>
-                  <legend>v2 动画图集</legend>
-                  <button class="asset-picker" id="choose-pet-atlas" type="button"><span aria-hidden="true">▦</span><span><strong id="pet-atlas-label">选择 1536 × 2288 图集</strong><small>PNG · WebP，单元格 192 × 208</small></span></button>
-                  <div class="pet-validation" id="pet-validation"><p>尚未选择图集</p></div>
+                <section class="pet-mode-panel" id="pet-hatch-panel" role="tabpanel" aria-labelledby="pet-mode-hatch">
+                  <fieldset>
+                    <legend><span>02</span>角色来源</legend>
+                    <div class="local-codex-status" id="pet-hatch-status"><i></i><span><strong>正在检查本地 Codex</strong><small>不会要求输入 API Key</small></span></div>
+                    <button class="asset-picker pet-reference-picker" id="choose-pet-reference" type="button"><span class="pet-reference-thumb" id="pet-reference-thumb" aria-hidden="true">＋</span><span><strong id="pet-reference-label">选择一张角色图</strong><small>PNG · JPEG · WebP，最大 40 MB</small></span></button>
+                    <label>创作要求<textarea id="pet-hatch-notes" maxlength="2000" rows="3" placeholder="保留蓝色围巾，整体为柔软毛绒质感"></textarea></label>
+                  </fieldset>
+                  <fieldset>
+                    <legend><span>03</span>视觉风格</legend>
+                    <div class="pet-style-options" role="radiogroup" aria-label="宠物视觉风格">
+                      <button class="selected" type="button" data-pet-style="auto" role="radio" aria-checked="true"><i>✦</i><span>自动</span></button>
+                      <button type="button" data-pet-style="pixel" role="radio" aria-checked="false"><i>▦</i><span>像素</span></button>
+                      <button type="button" data-pet-style="plush" role="radio" aria-checked="false"><i>●</i><span>毛绒</span></button>
+                      <button type="button" data-pet-style="clay" role="radio" aria-checked="false"><i>◆</i><span>黏土</span></button>
+                      <button type="button" data-pet-style="sticker" role="radio" aria-checked="false"><i>◒</i><span>贴纸</span></button>
+                      <button type="button" data-pet-style="3d-toy" role="radio" aria-checked="false"><i>◇</i><span>玩具</span></button>
+                    </div>
+                    <label class="rights-check"><input id="pet-hatch-rights" type="checkbox"><span>我确认拥有参考图和相关素材的必要使用权</span></label>
+                    <div class="pet-hatch-actions"><button class="primary-button" id="start-pet-hatch" type="button"><span aria-hidden="true">✦</span>开始孵化</button><button class="secondary-button" id="cancel-pet-hatch" type="button" hidden>取消任务</button></div>
+                    <div class="pet-hatch-progress" id="pet-hatch-progress" hidden>
+                      <div><span id="pet-hatch-stage">准备角色</span><output id="pet-hatch-percent">0%</output></div>
+                      <div class="pet-hatch-track"><i></i></div>
+                      <ol><li class="active">准备角色</li><li>确定主形象</li><li>生成动作与方向</li><li>组装并校验</li></ol>
+                      <p id="pet-hatch-detail">等待本地 Codex</p>
+                    </div>
+                  </fieldset>
+                </section>
+                <section class="pet-mode-panel" id="pet-import-panel" role="tabpanel" aria-labelledby="pet-mode-import" hidden>
+                  <fieldset>
+                    <legend><span>02</span>v2 动画图集</legend>
+                    <button class="asset-picker" id="choose-pet-atlas" type="button"><span aria-hidden="true">▦</span><span><strong id="pet-atlas-label">选择 1536 × 2288 图集</strong><small>PNG · WebP，单元格 192 × 208</small></span></button>
+                  </fieldset>
+                </section>
+                <fieldset class="pet-validation-fieldset">
+                  <legend><span>04</span>结构校验</legend>
+                  <div class="pet-validation" id="pet-validation"><p>等待生成或导入图集</p></div>
                 </fieldset>
               </form>
               <section class="pet-animation-studio">
-                <div class="preview-toolbar"><strong id="pet-preview-title">动作预览</strong><span id="pet-frame-status">等待图集</span></div>
-                <div class="pet-stage"><div class="pet-atlas-sprite" id="pet-action-preview"></div></div>
-                <div class="pet-action-tabs" id="pet-action-tabs" aria-label="动作选择"></div>
-                <div class="direction-section"><div class="subsection-heading"><div><p class="eyebrow">LOOK DIRECTIONS</p><h2>16 方向检查</h2></div><span>顺时针 22.5°</span></div><div class="direction-grid" id="pet-direction-grid"></div></div>
+                <header class="pet-preview-header">
+                  <div><p class="eyebrow">LIVE PREVIEW</p><strong id="pet-preview-title">动作预览</strong><span id="pet-frame-status">等待图集</span></div>
+                  <div class="pet-preview-switch" role="tablist" aria-label="预览内容"><button class="selected" type="button" data-pet-preview="motion" role="tab" aria-selected="true">动作</button><button type="button" data-pet-preview="directions" role="tab" aria-selected="false">方向</button></div>
+                </header>
+                <div class="pet-preview-view" id="pet-motion-view">
+                  <div class="pet-stage"><div class="pet-stage-empty" id="pet-stage-empty"><span>✦</span><strong>等待宠物图集</strong><small>READY WHEN YOU ARE</small></div><div class="pet-atlas-sprite" id="pet-action-preview"></div></div>
+                  <div class="pet-action-tabs" id="pet-action-tabs" aria-label="动作选择"></div>
+                </div>
+                <div class="pet-preview-view pet-direction-workspace" id="pet-direction-view" hidden>
+                  <div class="pet-direction-focus"><div class="pet-direction-empty" id="pet-direction-empty"><span>◎</span><strong>方向预览</strong></div><div class="pet-atlas-sprite" id="pet-direction-focus-sprite"></div><output id="pet-direction-focus-label">000°</output></div>
+                  <div class="direction-section"><div class="direction-heading"><span>16 LOOK DIRECTIONS</span><small>22.5°</small></div><div class="direction-grid" id="pet-direction-grid"></div></div>
+                </div>
+                <footer class="pet-preview-footer"><span><i></i>Pet v2</span><span>1536 × 2288</span><span>192 × 208 / cell</span></footer>
               </section>
             </div>
           </div>

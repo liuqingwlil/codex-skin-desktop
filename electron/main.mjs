@@ -24,6 +24,7 @@ import { PetdexService } from "../src/windows/petdex.mjs";
 import { TerminalThemeService } from "../src/windows/terminal-themes.mjs";
 import { CodexSkinGenerator } from "../src/windows/codex-generator.mjs";
 import { PetDesignerService } from "../src/windows/pet-designer.mjs";
+import { PetHatchGenerator } from "../src/windows/pet-hatch-generator.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const desktopRoot = join(here, "..", "desktop");
@@ -54,6 +55,7 @@ let petdex;
 let terminalThemes;
 let codexGenerator;
 let petDesigner;
+let petHatchGenerator;
 let appearanceImage = null;
 const selectedImages = new Map();
 
@@ -240,6 +242,47 @@ function registerIpc() {
     const [selection, validation] = await Promise.all([imageSelection(path), petDesigner.validateAtlas(path)]);
     return { ...selection, validation };
   });
+  ipcMain.handle("studio:get-pet-hatch-status", async (event) => {
+    assertRenderer(event);
+    return petHatchGenerator.status();
+  });
+  ipcMain.handle("studio:choose-pet-reference", async (event) => {
+    assertRenderer(event);
+    const result = await dialog.showOpenDialog(mainWindow, {
+      title: "选择宠物角色参考图",
+      properties: ["openFile"],
+      filters: [{ name: "角色参考图", extensions: ["png", "jpg", "jpeg", "webp"] }]
+    });
+    if (result.canceled || !result.filePaths[0]) return null;
+    return imageSelection(result.filePaths[0]);
+  });
+  ipcMain.handle("studio:start-pet-hatch", async (event, payload) => {
+    assertRenderer(event);
+    if (!payload || typeof payload !== "object" || Array.isArray(payload)) throw new Error("宠物孵化配置无效");
+    if (payload.confirmRights !== true) throw new Error("请先确认你拥有参考图和相关素材的必要使用权");
+    const imagePath = selectedImages.get(payload.imageToken);
+    if (!imagePath) throw new Error("请重新选择宠物角色参考图");
+    const result = await petHatchGenerator.generate({
+      imagePath,
+      name: payload.name,
+      description: payload.description,
+      style: payload.style,
+      notes: payload.notes
+    });
+    const atlas = await imageSelection(result.atlasPath);
+    return {
+      jobId: result.jobId,
+      atlas: { ...atlas, validation: result.validation }
+    };
+  });
+  ipcMain.handle("studio:cancel-pet-hatch", async (event) => {
+    assertRenderer(event);
+    return petHatchGenerator.cancel();
+  });
+  ipcMain.handle("studio:discard-pet-hatch", async (event, jobId) => {
+    assertRenderer(event);
+    return petHatchGenerator.discard(jobId);
+  });
   ipcMain.handle("studio:save-custom-pet", async (event, payload) => {
     assertRenderer(event);
     if (!payload || typeof payload !== "object" || Array.isArray(payload)) throw new Error("宠物配置无效");
@@ -251,6 +294,7 @@ function registerIpc() {
       await petdex.activate(saved.id);
       restarted = await runtime.restartCodex();
     }
+    if (payload.hatchJobId) await petHatchGenerator.discard(payload.hatchJobId).catch(() => {});
     return { ...saved, restarted, state: await snapshot() };
   });
   ipcMain.handle("studio:import-skins", async (event) => {
@@ -467,6 +511,11 @@ else {
     petdex = new PetdexService();
     await petdex.initialize();
     petDesigner = new PetDesignerService(petdex.petRoot);
+    petHatchGenerator = new PetHatchGenerator({
+      root: join(userData, "pet-hatches"),
+      validateAtlas: (path) => petDesigner.validateAtlas(path),
+      onProgress: (progress) => mainWindow?.webContents.send("studio:pet-hatch-progress", progress)
+    });
     terminalThemes = new TerminalThemeService({ shell });
     codexGenerator = new CodexSkinGenerator();
     runtime = new WindowsSkinRuntime({
@@ -510,6 +559,7 @@ else {
 app.on("before-quit", () => {
   quitting = true;
   codexGenerator?.cancel();
+  petHatchGenerator?.cancel();
   runtime?.dispose();
 });
 
